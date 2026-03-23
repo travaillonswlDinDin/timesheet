@@ -1,0 +1,515 @@
+blml model TimesheetBusinessLogic {
+  
+  context TimeCalculation {
+    
+    formula CalculateHoursWorked {
+      expression = (endTime - startTime) - breakDuration;
+      unit = "hours";
+    }
+    
+    formula CalculateOvertimeHours {
+      expression = max(0, regularHours - standardWorkHours);
+      unit = "hours";
+    }
+    
+    formula CalculateRegularHours {
+      expression = min(hoursWorked, standardWorkHours);
+      unit = "hours";
+    }
+    
+    formula CalculateTotalPay {
+      expression = (regularHours * hourlyRate) + (overtimeHours * overtimeRate);
+      unit = "currency";
+    }
+    
+    formula CalculateWeeklyTotal {
+      expression = sum(entry.hoursWorked for entry in weeklyEntries);
+      unit = "hours";
+    }
+    
+    formula CalculateProjectBudgetUtilization {
+      expression = (totalProjectHours * averageHourlyRate) / projectBudget * 100;
+      unit = "percentage";
+    }
+  }
+  
+  context ValidationRules {
+    
+    rule ValidateContractorCompanyAssignment {
+      if employeeType == "Contractor" and companyId == null then {
+        {
+          set errorMessage = "Contractors must be assigned to a company";
+          set isValid = false;
+        }
+      } else if employeeType != "Contractor" and companyId != null and employeeType != null then {
+        {
+          set warningMessage = "Full-time and part-time employees typically don't need company assignments";
+          set isValid = true;
+        }
+      } else {
+        {
+          set isValid = true;
+        }
+      }
+    }
+    
+    rule ValidateTimeEntry {
+      if startTime >= endTime then {
+        {
+          set errorMessage = "Start time must be before end time";
+          set isValid = false;
+        }
+      } else if hoursWorked > 24 then {
+        {
+          set errorMessage = "Hours worked cannot exceed 24";
+          set isValid = false;
+        }
+      } else if workDate > currentDate then {
+        {
+          set errorMessage = "Cannot enter time for future dates";
+          set isValid = false;
+        }
+      } else {
+        {
+          set isValid = true;
+        }
+      }
+    }
+    
+    rule ValidateWeeklyHours {
+      if weeklyTotal > maximumWeeklyHours then {
+        {
+          set errorMessage = "Weekly hours exceed maximum allowed";
+          set isCompliant = false;
+        }
+      } else {
+        {
+          set isCompliant = true;
+        }
+      }
+    }
+    
+    rule ValidateProjectAssignment {
+      if not isEmployeeAssignedToProject(employeeId, projectId) then {
+        {
+          set errorMessage = "Employee is not assigned to this project";
+          set isValid = false;
+        }
+      } else if not isProjectActive(projectId) then {
+        {
+          set errorMessage = "Project is not active";
+          set isValid = false;
+        }
+      } else {
+        {
+          set isValid = true;
+        }
+      }
+    }
+    
+    rule ValidateDuplicateEntry {
+      if existsDuplicateEntry(employeeId, workDate, projectId) then {
+        {
+          set errorMessage = "Duplicate time entry exists for this date and project";
+          set isValid = false;
+        }
+      } else {
+        {
+          set isValid = true;
+        }
+      }
+    }
+    
+    constraint NoFutureTimeEntries {
+      enforce workDate <= currentDate;
+      severity = "error";
+    }
+    
+    constraint ContractorMustHaveCompany {
+      enforce employeeType != "Contractor" OR companyId IS NOT NULL;
+      severity = "error";
+      message = "Contractors must be assigned to a company";
+    }
+    
+    constraint MaximumDailyHours {
+      enforce hoursWorked <= 24;
+      severity = "error";
+    }
+    
+    constraint MinimumBreakTime {
+      enforce if hoursWorked > 6 then breakDuration >= 0.5;
+      severity = "warning";
+    }
+  }
+  
+  context ApprovalWorkflow {
+    
+    rule AutoApproveLowRiskEntries {
+      if hoursWorked <= 8 and isProjectAssignmentValid and employeeHasGoodStanding then {
+        {
+          set autoApproved = true;
+          set status = "Approved";
+          do notifyEmployee("Timesheet entry auto-approved");
+        }
+      }
+    }
+    
+    rule RequireManagerApproval {
+      if hoursWorked > 8 or isHighValueProject or isOvertimeEntry then {
+        {
+          set requiresManagerApproval = true;
+          set status = "Submitted";
+          do notifyManager("Timesheet entry requires approval");
+        }
+      }
+    }
+    
+    rule CheckApprovalAuthority {
+      if approverRole != "Manager" and approverRole != "Admin" then {
+        {
+          set hasApprovalAuthority = false;
+          set errorMessage = "Insufficient approval authority";
+        }
+      } else if approverId == employeeId then {
+        {
+          set hasApprovalAuthority = false;
+          set errorMessage = "Cannot approve own timesheet";
+        }
+      } else {
+        {
+          set hasApprovalAuthority = true;
+        }
+      }
+    }
+    
+    decisionTable ApprovalDecision {
+      inputs = { hoursWorked, projectValue, employeeHistory };
+      outputs = { approvalRequired, approverLevel };
+      
+      row {
+        when hoursWorked <= 8 and projectValue <= 10000 and employeeHistory == "good";
+        emit "AutoApprove";
+      }
+      
+      row {
+        when hoursWorked > 8 and hoursWorked <= 12 and projectValue <= 50000;
+        emit "ManagerApproval";
+      }
+      
+      row {
+        when hoursWorked > 12 or projectValue > 50000;
+        emit "SeniorApproval";
+      }
+    }
+  }
+  
+  context PayrollCalculation {
+    
+    formula CalculateGrossPay {
+      expression = (regularHours * regularRate) + (overtimeHours * overtimeRate) + (holidayHours * holidayRate);
+      unit = "currency";
+    }
+    
+    formula CalculateNetPay {
+      expression = grossPay - totalDeductions;
+      unit = "currency";
+    }
+    
+    formula CalculateTaxWithholding {
+      expression = grossPay * taxRate + (max(0, grossPay - taxBracketThreshold) * additionalTaxRate);
+      unit = "currency";
+    }
+    
+    matrix PayrollTaxMatrix {
+      "Single" -> "0-10000" : 0.10;
+      "Single" -> "10001-50000" : 0.15;
+      "Single" -> "50001-100000" : 0.20;
+      "Single" -> "100001+" : 0.25;
+      "Married" -> "0-20000" : 0.10;
+      "Married" -> "20001-75000" : 0.15;
+      "Married" -> "75001-150000" : 0.20;
+      "Married" -> "150001+" : 0.25;
+    }
+    
+    rule CalculateOvertimeEligibility {
+      if isExemptEmployee == false and weeklyHours > 40 then {
+        {
+          set overtimeEligible = true;
+          set overtimeHours = weeklyHours - 40;
+        }
+      } else {
+        {
+          set overtimeEligible = false;
+          set overtimeHours = 0;
+        }
+      }
+    }
+    
+    rule ValidatePayrollPeriod {
+      if payrollStartDate > payrollEndDate then {
+        {
+          set errorMessage = "Payroll period start date must be before end date";
+          set isValid = false;
+        }
+      } else if payrollPeriodOverlap(existingPeriods) then {
+        {
+          set errorMessage = "Payroll period overlaps with existing period";
+          set isValid = false;
+        }
+      } else {
+        {
+          set isValid = true;
+        }
+      }
+    }
+  }
+  
+  context ReportingAnalytics {
+    
+    function ValidateContractorSetup(employeeId) {
+      {
+        set employee = getEmployee(employeeId);
+        if employee.employeeType == "Contractor" then {
+          if employee.companyId == null then {
+            return {
+              isValid: false,
+              error: "Contractor must be assigned to a company",
+              requiredFields: ["companyId"]
+            };
+          } else {
+            set company = getCompany(employee.companyId);
+            if company.isActive == false then {
+              return {
+                isValid: false,
+                error: "Contractor is assigned to an inactive company",
+                companyStatus: "Inactive"
+              };
+            } else {
+              return {
+                isValid: true,
+                company: company.companyName,
+                companyStatus: "Active"
+              };
+            }
+          }
+        } else {
+          return {
+            isValid: true,
+            message: "Not a contractor - no company assignment required"
+          };
+        }
+      }
+    }
+    
+    function GetContractorsByCompany(companyId) {
+      {
+        set contractors = getEmployeesByType("Contractor");
+        set companyContractors = filter(contractors, function(emp) { return emp.companyId == companyId; });
+        return {
+          companyId: companyId,
+          contractorCount: length(companyContractors),
+          contractors: companyContractors,
+          totalHourlyCost: sum(emp.hourlyRate for emp in companyContractors)
+        };
+      }
+    }
+    
+    formula CalculateUtilizationRate {
+      expression = (billableHours / totalHours) * 100;
+      unit = "percentage";
+    }
+    
+    formula CalculateProjectProfitability {
+      expression = (projectRevenue - projectCost) / projectRevenue * 100;
+      unit = "percentage";
+    }
+    
+    formula CalculateEmployeeProductivity {
+      expression = tasksCompleted / hoursWorked;
+      unit = "tasks_per_hour";
+    }
+    
+    formula CalculateBudgetVariance {
+      expression = ((actualCost - budgetedCost) / budgetedCost) * 100;
+      unit = "percentage";
+    }
+    
+    function GenerateTimesheetReport(employeeId, startDate, endDate) {
+      {
+        set employeeEntries = getTimesheetEntries(employeeId, startDate, endDate);
+        set totalHours = sum(entry.hoursWorked for entry in employeeEntries);
+        set totalPay = calculateTotalPay(employeeEntries);
+        set projectBreakdown = groupByProject(employeeEntries);
+        return {
+          totalHours: totalHours,
+          totalPay: totalPay,
+          projectBreakdown: projectBreakdown,
+          period: startDate + " to " + endDate
+        };
+      }
+    }
+    
+    function GenerateProjectReport(projectId, startDate, endDate) {
+      {
+        set projectEntries = getProjectEntries(projectId, startDate, endDate);
+        set totalHours = sum(entry.hoursWorked for entry in projectEntries);
+        set totalCost = sum(entry.hoursWorked * entry.hourlyRate for entry in projectEntries);
+        set employeeBreakdown = groupByEmployee(projectEntries);
+        set utilizationRate = calculateUtilizationRate(projectEntries);
+        return {
+          projectId: projectId,
+          totalHours: totalHours,
+          totalCost: totalCost,
+          utilizationRate: utilizationRate,
+          employeeBreakdown: employeeBreakdown,
+          period: startDate + " to " + endDate
+        };
+      }
+    }
+  }
+  
+  context NotificationSystem {
+    
+    rule SendTimesheetReminders {
+      if today == timesheetDueDate and hasPendingEntries(employeeId) then {
+        {
+          do sendEmail(employee.email, "Timesheet Due", "Please submit your timesheet by end of day");
+          do createNotification(employeeId, "Timesheet submission reminder");
+        }
+      }
+    }
+    
+    rule NotifyManagerOfPendingApprovals {
+      if hasPendingApprovals(managerId) then {
+        {
+          do sendEmail(manager.email, "Pending Timesheet Approvals", "You have timesheet entries awaiting approval");
+          do createNotification(managerId, "Pending approvals require attention");
+        }
+      }
+    }
+    
+    rule NotifyEmployeeOfApproval {
+      if entry.status changed to "Approved" then {
+        {
+          do sendEmail(employee.email, "Timesheet Approved", "Your timesheet entry has been approved");
+          do createNotification(employeeId, "Timesheet entry approved");
+        }
+      }
+    }
+    
+    rule NotifyEmployeeOfRejection {
+      if entry.status changed to "Rejected" then {
+        {
+          do sendEmail(employee.email, "Timesheet Rejected", "Your timesheet entry was rejected: " + rejectionReason);
+          do createNotification(employeeId, "Timesheet entry rejected");
+        }
+      }
+    }
+  }
+  
+  context AuditCompliance {
+    
+    rule LogTimeEntryChanges {
+      if timesheetEntry.modified then {
+        {
+          do createAuditLog({
+            entityType: "TimesheetEntry",
+            entityId: entry.entryId,
+            action: "UPDATE",
+            userId: currentUser.id,
+            timestamp: currentTimestamp,
+            changes: detectChanges(entry)
+          });
+        }
+      }
+    }
+    
+    rule ValidateComplianceRequirements {
+      if isGovernmentProject and requiredFieldsMissing then {
+        {
+          set complianceStatus = "Non-Compliant";
+          set complianceIssues = ["Missing required compliance fields"];
+          do notifyComplianceOfficer("Compliance violation detected");
+        }
+      } else {
+        {
+          set complianceStatus = "Compliant";
+        }
+      }
+    }
+    
+    constraint AuditTrailRequired {
+      enforce allTimeEntryChangesLogged == true;
+      severity = "error";
+    }
+    
+    constraint DataRetentionPolicy {
+      enforce timesheetEntryAge <= retentionPeriod;
+      severity = "warning";
+    }
+    
+    policy TimesheetCompliancePolicy {
+      intent = "Ensure all timesheet entries meet regulatory and organizational requirements";
+      scope = "All timesheet operations";
+      
+      use rule ValidateTimeEntry;
+      use rule ValidateWeeklyHours;
+      use rule ValidateProjectAssignment;
+      use constraint AuditTrailRequired;
+      use constraint DataRetentionPolicy;
+    }
+  }
+  
+  context Optimization {
+    
+    optimizer ScheduleOptimizer {
+      objective = minimize totalOvertimeCost;
+      variables = { employeeAssignment, workHours };
+      constraints = { projectRequirements, employeeAvailability, laborLaws };
+    }
+    
+    function OptimizeProjectStaffing(projectRequirements, availableEmployees) {
+      {
+        set optimalAssignments = solveOptimizationProblem({
+          objective: minimize totalCost,
+          constraints: [
+            sum(employee.hours for employee in assignment) >= projectRequirements.requiredHours,
+            employee.skills contains projectRequirements.requiredSkills,
+            employee.hourlyRate <= projectRequirements.budgetConstraint
+          ]
+        });
+        return optimalAssignments;
+      }
+    }
+    
+    bayesianNetwork TimesheetAccuracyNetwork {
+      nodes = {
+        entryAccuracy { prior = 0.95; }
+        employeeExperience { levels = ["novice", "intermediate", "expert"]; }
+        systemComplexity { levels = ["low", "medium", "high"]; }
+        trainingCompleted { levels = [true, false]; }
+      }
+      
+      edges = {
+        employeeExperience -> entryAccuracy;
+        systemComplexity -> entryAccuracy;
+        trainingCompleted -> entryAccuracy;
+      }
+      
+      cpt = {
+        entryAccuracy {
+          when employeeExperience == "expert" and systemComplexity == "low" and trainingCompleted == true: {
+            entryAccuracy = 0.99;
+          }
+          when employeeExperience == "novice" and systemComplexity == "high" and trainingCompleted == false: {
+            entryAccuracy = 0.85;
+          }
+        }
+      }
+      
+      inference predictAccuracy {
+        output = "entry_accuracy_prediction";
+      }
+    }
+  }
+}

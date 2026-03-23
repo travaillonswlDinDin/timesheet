@@ -1,0 +1,1109 @@
+dbml model TimesheetDomain {
+  
+  context UserManagement {
+    
+    enum UserType {
+      label = "User Type";
+      values = ["Employee", "Contractor", "Admin"];
+    }
+    
+    entity User {
+      label = "User";
+      category = "master";
+      kind = "root";
+      
+      field userId : uuid {
+        label = "User ID";
+        required = true;
+        unique = true;
+      }
+      
+      field username : string {
+        label = "Username";
+        required = true;
+        unique = true;
+      }
+      
+      field email : string {
+        label = "Email";
+        required = true;
+        unique = true;
+      }
+      
+      field passwordHash : string {
+        label = "Password Hash";
+        required = true;
+      }
+      
+      field userType : UserType {
+        label = "User Type";
+        required = true;
+      }
+      
+      field employeeId : uuid {
+        label = "Employee ID";
+        // Required for Employee and Contractor user types
+        // Links user account to employee record
+      }
+      
+      field isActive : boolean {
+        label = "Active Status";
+        default = true;
+      }
+      
+      field lastLogin : datetime {
+        label = "Last Login";
+      }
+      
+      field createdDate : datetime {
+        label = "Created Date";
+        default = now();
+      }
+      
+      field updatedDate : datetime {
+        label = "Updated Date";
+        default = now();
+      }
+      
+      relation userEmployee : Employee {
+        from = User.employeeId;
+        to = Employee.employeeId;
+        kind = "association";
+        cardinality = "one-to-one";
+      }
+      
+      lifecycle use UserLifecycle;
+      role use UserRole;
+      
+      // Business rule: Employee/Contractor users must have an associated employee record
+      constraint UserRequiresEmployee {
+        description = "Employee and Contractor users must be linked to an employee record";
+        check = "userType = 'Admin' OR employeeId IS NOT NULL";
+      }
+    }
+    
+    lifecycle UserLifecycle {
+      entity = User;
+      
+      state Active {
+        initial = true;
+        action "Deactivate" -> "Inactive"
+        action "ResetPassword" -> "Active"
+        action "ChangeType" -> "Active"
+      }
+      
+      state Inactive {
+        action "Activate" -> "Active"
+      }
+    }
+    
+    role UserRole {
+      label = "User";
+    }
+    
+    role AdminRole {
+      label = "Administrator";
+    }
+  }
+  
+  context EmployeeManagement {
+    
+    enum EmployeeType {
+      label = "Employee Type";
+      values = ["FullTime", "PartTime", "Contractor", "Intern"];
+    }
+    
+    enum Role {
+      label = "Role";
+      values = ["Developer", "Designer", "Manager", "Analyst", "Tester", "Administrator", "Consultant", "Specialist"];
+    }
+    
+    entity Company {
+      label = "Company";
+      category = "master";
+      kind = "root";
+      
+      field companyId : uuid {
+        label = "Company ID";
+        required = true;
+        unique = true;
+      }
+      
+      field companyName : string {
+        label = "Company Name";
+        required = true;
+        unique = true;
+      }
+      
+      field contactEmail : string {
+        label = "Contact Email";
+        required = true;
+      }
+      
+      field contactPhone : string {
+        label = "Contact Phone";
+      }
+      
+      field address : text {
+        label = "Address";
+      }
+      
+      field isActive : boolean {
+        label = "Active Status";
+        default = true;
+      }
+      
+      field createdDate : datetime {
+        label = "Created Date";
+        default = now();
+      }
+      
+      field updatedAt : datetime {
+        label = "Updated Date";
+        default = now();
+      }
+      
+      lifecycle use CompanyLifecycle;
+      role use CompanyRole;
+      
+      // Companies can have multiple contractors
+      relation companyEmployees : Employee {
+        from = Employee.companyId;
+        to = Company.companyId;
+        kind = "association";
+        cardinality = "one-to-many";
+      }
+      
+      // Companies can have multiple assets
+      relation companyAssets : Asset {
+        from = Asset.companyId;
+        to = Company.companyId;
+        kind = "association";
+        cardinality = "one-to-many";
+      }
+      
+      // Companies can have multiple trade class pay rates
+      relation companyTradeClassPay : TradeClassPay {
+        from = TradeClassPay.companyId;
+        to = Company.companyId;
+        kind = "association";
+        cardinality = "one-to-many";
+      }
+    }
+    
+    lifecycle CompanyLifecycle {
+      entity = Company;
+      
+      state Active {
+        initial = true;
+        action "Deactivate" -> "Inactive"
+        action "Update" -> "Active"
+      }
+      
+      state Inactive {
+        action "Activate" -> "Active"
+      }
+    }
+    
+    role CompanyRole {
+      label = "Company Manager";
+    }
+    
+    entity Employee {
+      label = "Employee";
+      category = "master";
+      kind = "root";
+      
+      field employeeId : uuid {
+        label = "Employee ID";
+        required = true;
+        unique = true;
+      }
+      
+      field firstName : string {
+        label = "First Name";
+        required = true;
+      }
+      
+      field lastName : string {
+        label = "Last Name";
+        required = true;
+      }
+      
+      field email : string {
+        label = "Email";
+        required = true;
+        unique = true;
+      }
+      
+      field employeeNumber : string {
+        label = "Employee Number";
+        required = true;
+        unique = true;
+      }
+      
+      field employeeType : EmployeeType {
+        label = "Employee Type";
+        required = true;
+        default = "FullTime";
+      }
+      
+      field role : Role {
+        label = "Role";
+        required = true;
+      }
+      
+      field companyId : uuid {
+        label = "Company ID";
+        // Required only for contractors - links to their contracting company
+      }
+      
+      field hireDate : date {
+        label = "Hire Date";
+        required = true;
+      }
+      
+      field endDate : date {
+        label = "End Date";
+        // For contractors/interns
+      }
+      
+      field isActive : boolean {
+        label = "Active Status";
+        default = true;
+      }
+      
+      field hourlyRate : decimal {
+        label = "Hourly Rate";
+        required = true;
+        precision = 10;
+        scale = 2;
+      }
+      
+      field department : string {
+        label = "Department";
+      }
+      
+      field managerId : uuid {
+        label = "Manager ID";
+      }
+      
+      relation employeeManager : Employee {
+        from = Employee.managerId;
+        to = Employee.employeeId;
+        kind = "association";
+        cardinality = "many-to-one";
+      }
+      
+      relation employeeCompany : Company {
+        from = Employee.companyId;
+        to = Company.companyId;
+        kind = "association";
+        cardinality = "many-to-one";
+        // Contractors are linked to their contracting company
+      }
+      
+      relation employeeUser : User {
+        from = User.employeeId;
+        to = Employee.employeeId;
+        kind = "association";
+        cardinality = "one-to-one";
+      }
+      
+      lifecycle use EmployeeLifecycle;
+      role use EmployeeRole;
+      
+      // Business rule: Contractors must be assigned to a company
+      constraint ContractorRequiresCompany {
+        description = "Contractors must be assigned to a company";
+        check = "employeeType != 'Contractor' OR companyId IS NOT NULL";
+      }
+    }
+    
+    lifecycle EmployeeLifecycle {
+      entity = Employee;
+      
+      state Active {
+        initial = true;
+        action "Terminate" -> "Inactive"
+        action "Promote" -> "Active"
+      }
+      
+      state Inactive {
+        final = true;
+        action "Rehire" -> "Active"
+      }
+    }
+    
+    role EmployeeRole {
+      label = "Employee";
+    }
+    
+    role ManagerRole {
+      label = "Manager";
+    }
+    
+    role AdminRole {
+      label = "Administrator";
+    }
+    
+    role ContractorRole {
+      label = "Contractor";
+    }
+  }
+  
+  context TradeManagement {
+    
+    entity TradeClass {
+      label = "Trade Class";
+      category = "master";
+      kind = "root";
+      
+      field tradeClassId : uuid {
+        label = "Trade Class ID";
+        required = true;
+        unique = true;
+      }
+      
+      field tradeClassName : string {
+        label = "Trade Class Name";
+        required = true;
+        unique = true;
+      }
+      
+      field description : text {
+        label = "Description";
+      }
+      
+      field code : string {
+        label = "Trade Code";
+        required = true;
+        unique = true;
+      }
+      
+      field isActive : boolean {
+        label = "Active Status";
+        default = true;
+      }
+      
+      field createdDate : datetime {
+        label = "Created Date";
+        default = now();
+      }
+      
+      field updatedDate : datetime {
+        label = "Updated Date";
+        default = now();
+      }
+      
+      lifecycle use TradeClassLifecycle;
+      role use TradeClassRole;
+    }
+    
+    entity TradeClassPay {
+      label = "Trade Class Pay";
+      category = "master";
+      kind = "root";
+      
+      field tradeClassPayId : uuid {
+        label = "Trade Class Pay ID";
+        required = true;
+        unique = true;
+      }
+      
+      field tradeClassId : uuid {
+        label = "Trade Class ID";
+        required = true;
+      }
+      
+      field companyId : uuid {
+        label = "Company ID";
+        required = true;
+      }
+      
+      field baseRate : decimal {
+        label = "Base Rate";
+        required = true;
+        precision = 10;
+        scale = 2;
+      }
+      
+      field overtimeRate : decimal {
+        label = "Overtime Rate";
+        precision = 10;
+        scale = 2;
+      }
+      
+      field doubleTimeRate : decimal {
+        label = "Double Time Rate";
+        precision = 10;
+        scale = 2;
+      }
+      
+      field effectiveDate : date {
+        label = "Effective Date";
+        required = true;
+      }
+      
+      field endDate : date {
+        label = "End Date";
+      }
+      
+      field isActive : boolean {
+        label = "Active Status";
+        default = true;
+      }
+      
+      field createdDate : datetime {
+        label = "Created Date";
+        default = now();
+      }
+      
+      field updatedDate : datetime {
+        label = "Updated Date";
+        default = now();
+      }
+      
+      relation tradeClassPayTradeClass : TradeClass {
+        from = TradeClassPay.tradeClassId;
+        to = TradeClass.tradeClassId;
+        kind = "association";
+        cardinality = "many-to-one";
+      }
+      
+      relation tradeClassPayCompany : Company {
+        from = TradeClassPay.companyId;
+        to = Company.companyId;
+        kind = "association";
+        cardinality = "many-to-one";
+      }
+      
+      lifecycle use TradeClassPayLifecycle;
+      role use TradeClassPayRole;
+    }
+    
+    entity TradeAsset {
+      label = "Trade Asset";
+      category = "master";
+      kind = "root";
+      
+      field tradeAssetId : uuid {
+        label = "Trade Asset ID";
+        required = true;
+        unique = true;
+      }
+      
+      field tradeClassId : uuid {
+        label = "Trade Class ID";
+        required = true;
+      }
+      
+      field assetId : uuid {
+        label = "Asset ID";
+        required = true;
+      }
+      
+      field skillLevel : string {
+        label = "Skill Level";
+        required = true;
+      }
+      
+      field certification : string {
+        label = "Certification";
+      }
+      
+      field minimumExperience : integer {
+        label = "Minimum Experience (years)";
+        default = 0;
+      }
+      
+      field isActive : boolean {
+        label = "Active Status";
+        default = true;
+      }
+      
+      field createdDate : datetime {
+        label = "Created Date";
+        default = now();
+      }
+      
+      field updatedDate : datetime {
+        label = "Updated Date";
+        default = now();
+      }
+      
+      relation tradeAssetTradeClass : TradeClass {
+        from = TradeAsset.tradeClassId;
+        to = TradeClass.tradeClassId;
+        kind = "association";
+        cardinality = "many-to-one";
+      }
+      
+      relation tradeAssetAsset : Asset {
+        from = TradeAsset.assetId;
+        to = Asset.assetId;
+        kind = "association";
+        cardinality = "many-to-one";
+      }
+      
+      lifecycle use TradeAssetLifecycle;
+      role use TradeAssetRole;
+    }
+    
+    lifecycle TradeClassLifecycle {
+      entity = TradeClass;
+      
+      state Active {
+        initial = true;
+        action "Deactivate" -> "Inactive"
+        action "Update" -> "Active"
+      }
+      
+      state Inactive {
+        action "Activate" -> "Active"
+      }
+    }
+    
+    lifecycle TradeClassPayLifecycle {
+      entity = TradeClassPay;
+      
+      state Active {
+        initial = true;
+        action "Deactivate" -> "Inactive"
+        action "Update" -> "Active"
+      }
+      
+      state Inactive {
+        action "Activate" -> "Active"
+      }
+    }
+    
+    lifecycle TradeAssetLifecycle {
+      entity = TradeAsset;
+      
+      state Active {
+        initial = true;
+        action "Deactivate" -> "Inactive"
+        action "Update" -> "Active"
+      }
+      
+      state Inactive {
+        action "Activate" -> "Active"
+      }
+    }
+    
+    role TradeClassRole {
+      label = "Trade Class Manager";
+    }
+    
+    role TradeClassPayRole {
+      label = "Pay Rate Manager";
+    }
+    
+    role TradeAssetRole {
+      label = "Trade Asset Manager";
+    }
+  }
+  
+  context AssetManagement {
+    
+    enum RateCode {
+      label = "Rate Code";
+      values = ["HOURLY", "DAILY", "WEEKLY", "MONTHLY", "FIXED", "PER_UNIT"];
+    }
+    
+    entity Asset {
+      label = "Asset";
+      category = "master";
+      kind = "root";
+      
+      field assetId : uuid {
+        label = "Asset ID";
+        required = true;
+        unique = true;
+      }
+      
+      field name : string {
+        label = "Asset Name";
+        required = true;
+      }
+      
+      field description : text {
+        label = "Description";
+      }
+      
+      field resource : string {
+        label = "Resource";
+        required = true;
+      }
+      
+      field rate : decimal {
+        label = "Rate";
+        required = true;
+        precision = 10;
+        scale = 2;
+      }
+      
+      field rateCode : RateCode {
+        label = "Rate Code";
+        required = true;
+        default = "HOURLY";
+      }
+      
+      field companyId : uuid {
+        label = "Company ID";
+        required = true;
+      }
+      
+      field isActive : boolean {
+        label = "Active Status";
+        default = true;
+      }
+      
+      field createdDate : datetime {
+        label = "Created Date";
+        default = now();
+      }
+      
+      field updatedDate : datetime {
+        label = "Updated Date";
+        default = now();
+      }
+      
+      relation assetCompany : Company {
+        from = Asset.companyId;
+        to = Company.companyId;
+        kind = "association";
+        cardinality = "many-to-one";
+      }
+      
+      lifecycle use AssetLifecycle;
+      role use AssetRole;
+    }
+    
+    lifecycle AssetLifecycle {
+      entity = Asset;
+      
+      state Active {
+        initial = true;
+        action "Deactivate" -> "Inactive"
+        action "Update" -> "Active"
+      }
+      
+      state Inactive {
+        action "Activate" -> "Active"
+      }
+    }
+    
+    role AssetRole {
+      label = "Asset Manager";
+    }
+  }
+  
+  context ProjectManagement {
+    
+    entity Project {
+      label = "Project";
+      category = "master";
+      kind = "root";
+      
+      field projectId : uuid {
+        label = "Project ID";
+        required = true;
+        unique = true;
+      }
+      
+      field projectName : string {
+        label = "Project Name";
+        required = true;
+      }
+      
+      field projectCode : string {
+        label = "Project Code";
+        required = true;
+        unique = true;
+      }
+      
+      field description : text {
+        label = "Description";
+      }
+      
+      field startDate : date {
+        label = "Start Date";
+        required = true;
+      }
+      
+      field endDate : date {
+        label = "End Date";
+      }
+      
+      field isActive : boolean {
+        label = "Active Status";
+        default = true;
+      }
+      
+      field budget : decimal {
+        label = "Budget";
+        precision = 15;
+        scale = 2;
+      }
+      
+      field clientName : string {
+        label = "Client Name";
+      }
+      
+      lifecycle use ProjectLifecycle;
+    }
+    
+    lifecycle ProjectLifecycle {
+      entity = Project;
+      
+      state Planning {
+        initial = true;
+      }
+      
+      state Active {
+      }
+      
+      state Completed {
+        final = true;
+      }
+      
+      state Cancelled {
+        final = true;
+      }
+    }
+    
+    entity ProjectAssignment {
+      label = "Project Assignment";
+      category = "transactional";
+      kind = "junction";
+      
+      field assignmentId : uuid {
+        label = "Assignment ID";
+        required = true;
+        unique = true;
+      }
+      
+      field employeeId : uuid {
+        label = "Employee ID";
+        required = true;
+      }
+      
+      field projectId : uuid {
+        label = "Project ID";
+        required = true;
+      }
+      
+      field assignedDate : date {
+        label = "Assigned Date";
+        required = true;
+      }
+      
+      field role : string {
+        label = "Role";
+      }
+      
+      relation assignmentEmployee : Employee {
+        from = ProjectAssignment.employeeId;
+        to = Employee.employeeId;
+        kind = "association";
+        cardinality = "many-to-one";
+      }
+      
+      relation assignmentProject : Project {
+        from = ProjectAssignment.projectId;
+        to = Project.projectId;
+        kind = "association";
+        cardinality = "many-to-one";
+      }
+    }
+  }
+  
+  context TimeTracking {
+    
+    entity TimesheetEntry {
+      label = "Timesheet Entry";
+      category = "transactional";
+      kind = "child";
+      
+      field entryId : uuid {
+        label = "Entry ID";
+        required = true;
+        unique = true;
+      }
+      
+      field employeeId : uuid {
+        label = "Employee ID";
+        required = true;
+      }
+      
+      field projectId : uuid {
+        label = "Project ID";
+        required = true;
+      }
+      
+      field workDate : date {
+        label = "Work Date";
+        required = true;
+      }
+      
+      field startTime : time {
+        label = "Start Time";
+        required = true;
+      }
+      
+      field endTime : time {
+        label = "End Time";
+        required = true;
+      }
+      
+      field hoursWorked : decimal {
+        label = "Hours Worked";
+        required = true;
+        precision = 5;
+        scale = 2;
+        computed = true;
+      }
+      
+      field description : text {
+        label = "Work Description";
+      }
+      
+      field taskType : TaskType {
+        label = "Task Type";
+        required = true;
+      }
+      
+      field isBillable : boolean {
+        label = "Billable";
+        default = true;
+      }
+      
+      field status : EntryStatus {
+        label = "Status";
+        default = "Draft";
+      }
+      
+      field submittedDate : datetime {
+        label = "Submitted Date";
+        readonly = true;
+      }
+      
+      field approvedDate : datetime {
+        label = "Approved Date";
+        readonly = true;
+      }
+      
+      field approvedBy : uuid {
+        label = "Approved By";
+      }
+      
+      relation entryEmployee : Employee {
+        from = TimesheetEntry.employeeId;
+        to = Employee.employeeId;
+        kind = "association";
+        cardinality = "many-to-one";
+      }
+      
+      relation entryProject : Project {
+        from = TimesheetEntry.projectId;
+        to = Project.projectId;
+        kind = "association";
+        cardinality = "many-to-one";
+      }
+      
+      relation entryApprover : Employee {
+        from = TimesheetEntry.approvedBy;
+        to = Employee.employeeId;
+        kind = "association";
+        cardinality = "many-to-one";
+      }
+      
+      lifecycle use TimesheetEntryLifecycle;
+      behavior {
+        workflow use TimesheetApprovalWorkflow;
+        on before-save {
+          do validateTimeEntry;
+        }
+        on after-save {
+          do calculateHours;
+        }
+      }
+    }
+    
+    enum TaskType {
+      Development;
+      Testing;
+      Documentation;
+      Meeting;
+      Planning;
+      Research;
+      Administration;
+      Other;
+    }
+    
+    enum EntryStatus {
+      Draft;
+      Submitted;
+      Approved;
+      Rejected;
+      Billed;
+    }
+    
+    lifecycle TimesheetEntryLifecycle {
+      entity = TimesheetEntry;
+      
+      state Draft {
+        initial = true;
+      }
+      
+      state Submitted {
+      }
+      
+      state Approved {
+      }
+      
+      state Rejected {
+      }
+      
+      state Billed {
+        final = true;
+      }
+    }
+    
+    workflow TimesheetApprovalWorkflow {
+      entity = TimesheetEntry;
+      state-field = "status";
+      
+      state Draft {
+        initial = true;
+      }
+      
+      state Submitted {
+      }
+      
+      state Approved {
+      }
+      
+      state Rejected {
+      }
+      
+      state Billed {
+        final = true;
+      }
+      
+      transition SubmitEntry {
+        from = "Draft";
+        to = "Submitted";
+        action = SubmitTimesheetEntry;
+        role = EmployeeRole;
+      }
+      
+      transition ApproveEntry {
+        from = "Submitted";
+        to = "Approved";
+        action = ApproveTimesheetEntry;
+        role = ManagerRole;
+      }
+      
+      transition RejectEntry {
+        from = "Submitted";
+        to = "Rejected";
+        action = RejectTimesheetEntry;
+        role = ManagerRole;
+      }
+      
+      transition MarkBilled {
+        from = "Approved";
+        to = "Billed";
+        action = MarkEntryAsBilled;
+        role = AdminRole;
+      }
+    }
+  }
+  
+  context Reporting {
+    
+    metrics TimesheetMetrics {
+      metric TotalHoursByProject {
+        entity = TimesheetEntry;
+        field = "hoursWorked";
+        aggregation = "sum";
+        group-by = "projectId";
+      }
+      
+      metric TotalHoursByEmployee {
+        entity = TimesheetEntry;
+        field = "hoursWorked";
+        aggregation = "sum";
+        group-by = "employeeId";
+      }
+      
+      metric AverageHoursPerDay {
+        entity = TimesheetEntry;
+        field = "hoursWorked";
+        aggregation = "avg";
+      }
+      
+      report WeeklyTimesheetReport {
+        entity = TimesheetEntry;
+        kind = "tabular";
+        metric-ref = TotalHoursByEmployee;
+      }
+      
+      dashboard ProjectDashboard {
+        metric-ref = TotalHoursByProject;
+      }
+    }
+  }
+  
+  permissions TimesheetPermissions {
+    entity = TimesheetEntry;
+    
+    role EmployeeRole {
+      allow = "create, read, update, submit";
+    }
+    
+    role ManagerRole {
+      allow = "read, approve, cancel, amend";
+    }
+    
+    role AdminRole {
+      allow = "create, read, write, delete, assign, share, print, email, export";
+    }
+  }
+  
+  action SubmitTimesheetEntry {
+    kind = "server";
+    entity = TimesheetEntry;
+    handler = "submitTimesheetEntry";
+    step = "validateEntry";
+    step = "updateStatus";
+    step = "notifyManager";
+  }
+  
+  action ApproveTimesheetEntry {
+    kind = "server";
+    entity = TimesheetEntry;
+    handler = "approveTimesheetEntry";
+    step = "validateApproval";
+    step = "updateApprovedStatus";
+    step = "notifyEmployee";
+  }
+  
+  action RejectTimesheetEntry {
+    kind = "server";
+    entity = TimesheetEntry;
+    handler = "rejectTimesheetEntry";
+    step = "updateRejectedStatus";
+    step = "notifyEmployee";
+  }
+  
+  action MarkEntryAsBilled {
+    kind = "server";
+    entity = TimesheetEntry;
+    handler = "markEntryAsBilled";
+    step = "updateBilledStatus";
+  }
+}
