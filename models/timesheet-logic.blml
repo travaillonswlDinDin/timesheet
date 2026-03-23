@@ -263,6 +263,44 @@ blml model TimesheetBusinessLogic {
       }
     }
   }
+
+  context TradeRateManagement {
+
+    formula CalculateTradeRateCost {
+      expression = hoursWorked * rateCost;
+      unit = "currency";
+    }
+
+    rule ValidateTradeRateDefinition {
+      if tradeClassId == null or payClassId == null then {
+        {
+          set errorMessage = "Trade Class and Pay Class are required for trade rate";
+          set isValid = false;
+        }
+      } else if rateCost <= 0 then {
+        {
+          set errorMessage = "Rate cost must be greater than zero";
+          set isValid = false;
+        }
+      } else {
+        {
+          set isValid = true;
+        }
+      }
+    }
+
+    rule ResolveCurrentTradeRate {
+      if effectiveDate <= workDate and (endDate == null or endDate >= workDate) then {
+        {
+          set isApplicable = true;
+        }
+      } else {
+        {
+          set isApplicable = false;
+        }
+      }
+    }
+  }
   
   context ReportingAnalytics {
     

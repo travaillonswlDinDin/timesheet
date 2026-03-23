@@ -7,7 +7,10 @@ import {
   UsersIcon, 
   ChartBarIcon,
   BuildingOfficeIcon,
-  Cog6ToothIcon 
+  Cog6ToothIcon,
+  BriefcaseIcon,
+  WrenchScrewdriverIcon,
+  CurrencyDollarIcon
 } from '@heroicons/react/24/outline'
 
 const navigation = [
@@ -16,6 +19,9 @@ const navigation = [
   { name: 'Projects', href: '/projects', icon: FolderIcon },
   { name: 'Employees', href: '/employees', icon: UsersIcon },
   { name: 'Companies', href: '/companies', icon: BuildingOfficeIcon },
+  { name: 'Pay Classes', href: '/pay-classes', icon: BriefcaseIcon },
+  { name: 'Trade Classes', href: '/trade-classes', icon: WrenchScrewdriverIcon },
+  { name: 'Trade Rates', href: '/trade-rates', icon: CurrencyDollarIcon },
   { name: 'Reports', href: '/reports', icon: ChartBarIcon },
 ]
 

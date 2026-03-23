@@ -1,10 +1,11 @@
 const sql = require('mssql');
+require('dotenv').config();
 
-// SQL Server connection configuration
+// Credentials loaded from .env — no hardcoded secrets
 const config = {
-  user: 'sa',
-  password: 'nicolel@Zof88726',
-  server: 'localhost',
+  user: process.env.DB_USER || 'sa',
+  password: process.env.DB_PASSWORD,
+  server: process.env.DB_HOST || 'localhost',
   database: 'master', // Test with master database first
   port: 1433,
   options: {

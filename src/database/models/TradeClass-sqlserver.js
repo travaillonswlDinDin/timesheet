@@ -51,9 +51,8 @@ class TradeClass {
 
     const query = `
       INSERT INTO trade_classes (trade_class_name, description, code)
+      OUTPUT INSERTED.*
       VALUES (@trade_class_name, @description, @code);
-      
-      SELECT * FROM trade_classes WHERE trade_class_id = SCOPE_IDENTITY();
     `;
 
     const params = [
@@ -96,7 +95,7 @@ class TradeClass {
   static async delete(id) {
     // Check if trade class has pay rates or assets
     const payCheck = await executeQuery(
-      'SELECT COUNT(*) as count FROM trade_class_pay WHERE trade_class_id = @id',
+      'SELECT COUNT(*) as count FROM trade_rates WHERE trade_class_id = @id',
       [{ name: 'id', value: id, type: sql.UniqueIdentifier }]
     );
 

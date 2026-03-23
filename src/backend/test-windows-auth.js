@@ -57,7 +57,7 @@ async function testWindowsAuth() {
     console.log('🛠️  You need to create the SQL login first:');
     console.log('   1. Open SQL Server Management Studio');
     console.log('   2. Connect with Windows Authentication');
-    console.log('   3. Run: CREATE LOGIN nicolel WITH PASSWORD = "Zof88726";');
+    console.log(`   3. Run: CREATE LOGIN ${process.env.DB_USER} WITH PASSWORD = '<your_password>';`);
   }
 }
 

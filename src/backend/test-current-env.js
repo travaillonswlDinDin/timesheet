@@ -1,10 +1,11 @@
 const sql = require('mssql');
+require('dotenv').config();
 
-// Use your current .env settings
+// Credentials loaded from .env — no hardcoded secrets
 const config = {
-  user: 'nicolel',
-  password: 'Zof88726',
-  server: 'localhost',
+  user: process.env.DB_USER || 'sa',
+  password: process.env.DB_PASSWORD,
+  server: process.env.DB_HOST || 'localhost',
   database: 'master',
   port: 1433,
   options: {
@@ -21,6 +22,11 @@ async function testCurrentConfig() {
   console.log(`👤 User: ${config.user}`);
   console.log(`🗄️  Database: ${config.database}`);
   console.log('');
+
+  if (!config.password) {
+    console.error('❌ DB_PASSWORD is not set in .env');
+    process.exit(1);
+  }
 
   try {
     console.log('📡 Attempting to connect...');
@@ -80,10 +86,10 @@ async function testCurrentConfig() {
       console.log('   • Port 1433 blocked');
     }
     
-    console.log('');
+    console.log('');    
     console.log('💡 Try this in SQL Server Management Studio:');
-    console.log('   CREATE LOGIN nicolel WITH PASSWORD = "Zof88726";');
-    console.log('   ALTER LOGIN nicolel ENABLE;');
+    console.log(`   CREATE LOGIN ${config.user} WITH PASSWORD = '<your_password>';`);
+    console.log(`   ALTER LOGIN ${config.user} ENABLE;`);
   }
 }
 

@@ -1,11 +1,12 @@
 const sql = require('mssql');
+require('dotenv').config();
 
-// Use your current .env settings
+// Credentials loaded from .env — no hardcoded secrets
 const config = {
-  user: 'nicolel',
-  password: 'Zof88726',
-  server: 'localhost',
-  database: 'ANCHOURS',
+  user: process.env.DB_USER || 'sa',
+  password: process.env.DB_PASSWORD,
+  server: process.env.DB_HOST || 'localhost',
+  database: process.env.DB_NAME || 'ANCHOURS',
   port: 1433,
   options: {
     encrypt: false,

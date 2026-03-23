@@ -265,4 +265,73 @@ export const companyApi = {
   }
 }
 
+// Trade Classes API
+export const tradeClassApi = {
+  getAll: async () => {
+    const response = await api.get('/trade-classes')
+    return response.data
+  },
+
+  create: async (data) => {
+    const response = await api.post('/trade-classes', data)
+    return response.data
+  },
+
+  update: async (id, data) => {
+    const response = await api.put(`/trade-classes/${id}`, data)
+    return response.data
+  },
+
+  delete: async (id) => {
+    const response = await api.delete(`/trade-classes/${id}`)
+    return response.data
+  }
+}
+
+// Pay Classes API
+export const payClassApi = {
+  getAll: async () => {
+    const response = await api.get('/pay-classes')
+    return response.data
+  },
+
+  create: async (data) => {
+    const response = await api.post('/pay-classes', data)
+    return response.data
+  },
+
+  update: async (id, data) => {
+    const response = await api.put(`/pay-classes/${id}`, data)
+    return response.data
+  },
+
+  delete: async (id) => {
+    const response = await api.delete(`/pay-classes/${id}`)
+    return response.data
+  }
+}
+
+// Trade Rates API
+export const tradeRateApi = {
+  getAll: async () => {
+    const response = await api.get('/trade-rates')
+    return response.data
+  },
+
+  create: async (data) => {
+    const response = await api.post('/trade-rates', data)
+    return response.data
+  },
+
+  update: async (id, data) => {
+    const response = await api.put(`/trade-rates/${id}`, data)
+    return response.data
+  },
+
+  delete: async (id) => {
+    const response = await api.delete(`/trade-rates/${id}`)
+    return response.data
+  }
+}
+
 export default api

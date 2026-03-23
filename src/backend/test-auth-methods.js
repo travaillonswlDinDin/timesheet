@@ -1,4 +1,7 @@
 const sql = require('mssql');
+require('dotenv').config();
+
+// Credentials loaded from .env — no hardcoded secrets
 
 // Test Windows Authentication
 const windowsConfig = {
@@ -14,47 +17,14 @@ const windowsConfig = {
   connectTimeout: 30000
 };
 
-// Test SA with different password scenarios
+// Test SA — credentials read from .env
 const saConfigs = [
   {
-    user: 'nicolel',
-    password: 'Zof88726',
-    server: 'localhost',
+    user: process.env.DB_USER || 'sa',
+    password: process.env.DB_PASSWORD,
+    server: process.env.DB_HOST || 'localhost',
     database: 'master',
-    port: 1433,
-    options: {
-      encrypt: false,
-      trustServerCertificate: true
-    }
-  },
-  {
-    user: 'sa',
-    password: 'nicolel@Zof88726',
-    server: 'localhost',
-    database: 'master',
-    port: 1433,
-    options: {
-      encrypt: false,
-      trustServerCertificate: true
-    }
-  },
-  {
-    user: 'sa',
-    password: '',  // Try empty password
-    server: 'localhost',
-    database: 'master',
-    port: 1433,
-    options: {
-      encrypt: false,
-      trustServerCertificate: true
-    }
-  },
-  {
-    user: 'sa',
-    password: 'sa',  // Try default password
-    server: 'localhost',
-    database: 'master',
-    port: 1433,
+    port: parseInt(process.env.DB_PORT) || 1433,
     options: {
       encrypt: false,
       trustServerCertificate: true

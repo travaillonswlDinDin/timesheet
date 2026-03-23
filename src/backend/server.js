@@ -11,6 +11,9 @@ const reportRoutes = require('./routes/reports');
 const companyRoutes = require('./routes/companies');
 const assetRoutes = require('./routes/assets');
 const userRoutes = require('./routes/users');
+const tradeClassRoutes = require('./routes/trade-classes');
+const payClassRoutes = require('./routes/pay-classes');
+const tradeRateRoutes = require('./routes/trade-rates');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -30,6 +33,9 @@ app.use('/api/reports', reportRoutes);
 app.use('/api/companies', companyRoutes);
 app.use('/api/assets', assetRoutes);
 app.use('/api/users', userRoutes);
+app.use('/api/trade-classes', tradeClassRoutes);
+app.use('/api/pay-classes', payClassRoutes);
+app.use('/api/trade-rates', tradeRateRoutes);
 
 // Health check endpoint
 app.get('/health', (req, res) => {

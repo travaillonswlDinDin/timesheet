@@ -182,9 +182,9 @@ dbml model TimesheetDomain {
         cardinality = "one-to-many";
       }
       
-      // Companies can have multiple trade class pay rates
-      relation companyTradeClassPay : TradeClassPay {
-        from = TradeClassPay.companyId;
+      // Companies can have multiple pay classes
+      relation companyPayClasses : PayClass {
+        from = PayClass.companyId;
         to = Company.companyId;
         kind = "association";
         cardinality = "one-to-many";
@@ -400,42 +400,88 @@ dbml model TimesheetDomain {
       role use TradeClassRole;
     }
     
-    entity TradeClassPay {
-      label = "Trade Class Pay";
+    entity PayClass {
+      label = "Pay Class";
       category = "master";
       kind = "root";
       
-      field tradeClassPayId : uuid {
-        label = "Trade Class Pay ID";
+      field payClassId : uuid {
+        label = "Pay Class ID";
         required = true;
         unique = true;
       }
       
-      field tradeClassId : uuid {
-        label = "Trade Class ID";
+      field payClassName : string {
+        label = "Pay Class Name";
         required = true;
+        unique = true;
       }
       
       field companyId : uuid {
         label = "Company ID";
         required = true;
       }
-      
-      field baseRate : decimal {
-        label = "Base Rate";
+
+      field description : text {
+        label = "Description";
+      }
+
+      field code : string {
+        label = "Pay Class Code";
         required = true;
-        precision = 10;
-        scale = 2;
+        unique = true;
+      }
+
+      field isActive : boolean {
+        label = "Active Status";
+        default = true;
+      }
+
+      field createdDate : datetime {
+        label = "Created Date";
+        default = now();
+      }
+
+      field updatedDate : datetime {
+        label = "Updated Date";
+        default = now();
+      }
+
+      relation payClassCompany : Company {
+        from = PayClass.companyId;
+        to = Company.companyId;
+        kind = "association";
+        cardinality = "many-to-one";
+      }
+
+      lifecycle use PayClassLifecycle;
+      role use PayClassRole;
+    }
+
+    entity TradeRate {
+      label = "Trade Rate";
+      category = "master";
+      kind = "root";
+      
+      field tradeRateId : uuid {
+        label = "Trade Rate ID";
+        required = true;
+        unique = true;
+      }
+
+      field tradeClassId : uuid {
+        label = "Trade Class ID";
+        required = true;
+      }
+
+      field payClassId : uuid {
+        label = "Pay Class ID";
+        required = true;
       }
       
-      field overtimeRate : decimal {
-        label = "Overtime Rate";
-        precision = 10;
-        scale = 2;
-      }
-      
-      field doubleTimeRate : decimal {
-        label = "Double Time Rate";
+      field rateCost : decimal {
+        label = "Rate Cost";
+        required = true;
         precision = 10;
         scale = 2;
       }
@@ -464,22 +510,22 @@ dbml model TimesheetDomain {
         default = now();
       }
       
-      relation tradeClassPayTradeClass : TradeClass {
-        from = TradeClassPay.tradeClassId;
+      relation tradeRateTradeClass : TradeClass {
+        from = TradeRate.tradeClassId;
         to = TradeClass.tradeClassId;
         kind = "association";
         cardinality = "many-to-one";
       }
       
-      relation tradeClassPayCompany : Company {
-        from = TradeClassPay.companyId;
-        to = Company.companyId;
+      relation tradeRatePayClass : PayClass {
+        from = TradeRate.payClassId;
+        to = PayClass.payClassId;
         kind = "association";
         cardinality = "many-to-one";
       }
       
-      lifecycle use TradeClassPayLifecycle;
-      role use TradeClassPayRole;
+      lifecycle use TradeRateLifecycle;
+      role use TradeRateRole;
     }
     
     entity TradeAsset {
@@ -564,8 +610,22 @@ dbml model TimesheetDomain {
       }
     }
     
-    lifecycle TradeClassPayLifecycle {
-      entity = TradeClassPay;
+    lifecycle PayClassLifecycle {
+      entity = PayClass;
+
+      state Active {
+        initial = true;
+        action "Deactivate" -> "Inactive"
+        action "Update" -> "Active"
+      }
+
+      state Inactive {
+        action "Activate" -> "Active"
+      }
+    }
+
+    lifecycle TradeRateLifecycle {
+      entity = TradeRate;
       
       state Active {
         initial = true;
@@ -596,8 +656,12 @@ dbml model TimesheetDomain {
       label = "Trade Class Manager";
     }
     
-    role TradeClassPayRole {
-      label = "Pay Rate Manager";
+    role PayClassRole {
+      label = "Pay Class Manager";
+    }
+
+    role TradeRateRole {
+      label = "Trade Rate Manager";
     }
     
     role TradeAssetRole {
