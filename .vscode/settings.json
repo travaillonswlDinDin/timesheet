@@ -1,0 +1,11 @@
+{
+    "chat.tools.terminal.autoApprove": {
+        "netstat": true,
+        "Push-Location": true,
+        "Pop-Location": true,
+        "/^Push-Location d:\\\\GitHub\\\\timesheet\\\\src\\\\backend; node \\.tmp-clear-ratecodes\\.js; Pop-Location$/": {
+            "approve": true,
+            "matchCommandLine": true
+        }
+    }
+}

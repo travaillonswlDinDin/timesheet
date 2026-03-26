@@ -98,6 +98,7 @@ CREATE TABLE employees (
     employee_type NVARCHAR(20) NOT NULL DEFAULT 'FullTime',
     role NVARCHAR(50) NOT NULL,
     company_id UNIQUEIDENTIFIER NULL, -- Only required for contractors
+    trade_class_id UNIQUEIDENTIFIER NULL,
     hire_date DATE NOT NULL,
     end_date DATE NULL, -- For contractors/interns
     is_active BIT DEFAULT 1,
@@ -109,8 +110,9 @@ CREATE TABLE employees (
     
     CONSTRAINT FK_employees_manager FOREIGN KEY (manager_id) REFERENCES employees(employee_id),
     CONSTRAINT FK_employees_company FOREIGN KEY (company_id) REFERENCES companies(company_id),
+    CONSTRAINT FK_employees_trade_class FOREIGN KEY (trade_class_id) REFERENCES trade_classes(trade_class_id),
     CONSTRAINT CK_employees_employee_type CHECK (employee_type IN ('FullTime', 'PartTime', 'Contractor', 'Intern')),
-    CONSTRAINT CK_employees_role CHECK (role IN ('Developer', 'Designer', 'Manager', 'Analyst', 'Tester', 'Administrator', 'Consultant', 'Specialist')),
+    CONSTRAINT CK_employees_role CHECK (role IN ('Timesheet Submitter', 'Timesheet Approver')),
     CONSTRAINT CK_contractor_requires_company CHECK (
         (employee_type = 'Contractor' AND company_id IS NOT NULL) OR 
         (employee_type != 'Contractor')
@@ -569,18 +571,18 @@ INSERT INTO trade_class_pay (trade_class_pay_id, trade_class_id, company_id, bas
 ('850e8400-e29b-41d4-a716-446655440006', '750e8400-e29b-41d4-a716-446655440002', '950e8400-e29b-41d4-a716-446655440002', 78.00, 117.00, 156.00, '2024-01-01');
 
 INSERT INTO assets (asset_id, name, description, resource, rate, rate_code, company_id) VALUES
-('950e8400-e29b-41d4-a716-446655440007', 'Master Electrician', 'Licensed master electrician with 10+ years experience', 'John Smith', 90.00, 'HOURLY', '950e8400-e29b-41d4-a716-446655440001'),
-('950e8400-e29b-41d4-a716-446655440008', 'Journeyman Plumber', 'Certified journeyman plumber', 'Mike Johnson', 80.00, 'HOURLY', '950e8400-e29b-41d4-a716-446655440001'),
-('950e8400-e29b-41d4-a716-446655440009', 'Senior Carpenter', 'Expert carpenter with specialty in finish work', 'David Wilson', 75.00, 'HOURLY', '950e8400-e29b-41d4-a716-446655440002'),
-('950e8400-e29b-41d4-a716-446655440010', 'HVAC Specialist', 'Certified HVAC technician with refrigeration certification', 'Tom Brown', 85.00, 'HOURLY', '950e8400-e29b-41d4-a716-446655440002'),
-('950e8400-e29b-41d4-a716-446655440011', 'Senior Developer', 'Full-stack developer with cloud expertise', 'Sarah Davis', 100.00, 'HOURLY', '950e8400-e29b-41d4-a716-446655440003');
+('950e8400-e29b-41d4-a716-446655440007', 'Personal Truck', '2022 Ford F-150 crew cab', 'Jason Mayhew', 65.00, 'DAILY', '950e8400-e29b-41d4-a716-446655440001'),
+('950e8400-e29b-41d4-a716-446655440008', 'Crew Truck', 'Ram 3500 crew truck with toolbox', 'Insulation Crew', 85.00, 'DAILY', '950e8400-e29b-41d4-a716-446655440001'),
+('950e8400-e29b-41d4-a716-446655440009', 'Boom Lift', '60ft JLG boom lift', 'General Use', 250.00, 'DAILY', '950e8400-e29b-41d4-a716-446655440002'),
+('950e8400-e29b-41d4-a716-446655440010', 'Welder/Generator', 'Lincoln SA-200 welder generator', 'Fabrication Crew', 150.00, 'DAILY', '950e8400-e29b-41d4-a716-446655440002'),
+('950e8400-e29b-41d4-a716-446655440011', 'Scissor Lift', '32ft Skyjack scissor lift', 'Drywall Crew', 175.00, 'DAILY', '950e8400-e29b-41d4-a716-446655440003');
 
 INSERT INTO trade_assets (trade_asset_id, trade_class_id, asset_id, skill_level, certification, minimum_experience) VALUES
-('950e8400-e29b-41d4-a716-446655440012', '750e8400-e29b-41d4-a716-446655440001', '950e8400-e29b-41d4-a716-446655440007', 'Master', 'Master Electrician License', 10),
-('950e8400-e29b-41d4-a716-446655440013', '750e8400-e29b-41d4-a716-446655440002', '950e8400-e29b-41d4-a716-446655440008', 'Journeyman', 'Journeyman Plumber License', 5),
-('950e8400-e29b-41d4-a716-446655440014', '750e8400-e29b-41d4-a716-446655440003', '950e8400-e29b-41d4-a716-446655440009', 'Senior', 'Carpentry Certification', 8),
-('950e8400-e29b-41d4-a716-446655440015', '750e8400-e29b-41d4-a716-446655440004', '950e8400-e29b-41d4-a716-446655440010', 'Senior', 'HVAC Certification + Refrigeration', 7),
-('950e8400-e29b-41d4-a716-446655440016', '750e8400-e29b-41d4-a716-446655440006', '950e8400-e29b-41d4-a716-446655440011', 'Senior', 'AWS Certified Developer', 6);
+('950e8400-e29b-41d4-a716-446655440012', '750e8400-e29b-41d4-a716-446655440001', '950e8400-e29b-41d4-a716-446655440007', 'Standard', 'DOT Compliant Vehicle', 0),
+('950e8400-e29b-41d4-a716-446655440013', '750e8400-e29b-41d4-a716-446655440002', '950e8400-e29b-41d4-a716-446655440008', 'Standard', 'Fleet Registered', 0),
+('950e8400-e29b-41d4-a716-446655440014', '750e8400-e29b-41d4-a716-446655440003', '950e8400-e29b-41d4-a716-446655440009', 'Certified', 'Annual Lift Inspection', 0),
+('950e8400-e29b-41d4-a716-446655440015', '750e8400-e29b-41d4-a716-446655440004', '950e8400-e29b-41d4-a716-446655440010', 'Certified', 'Welder Inspection Certificate', 0),
+('950e8400-e29b-41d4-a716-446655440016', '750e8400-e29b-41d4-a716-446655440006', '950e8400-e29b-41d4-a716-446655440011', 'Certified', 'Annual Lift Inspection', 0);
 
 INSERT INTO employees (employee_id, first_name, last_name, email, employee_number, employee_type, role, company_id, hire_date, end_date, hourly_rate, department) VALUES
 -- Full-time employees

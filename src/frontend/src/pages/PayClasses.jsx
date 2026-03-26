@@ -1,14 +1,29 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { PlusIcon, PencilIcon, TrashIcon } from '@heroicons/react/24/outline'
 import { toast } from 'react-hot-toast'
 import { companyApi, payClassApi } from '../services/api'
+
+const TAG_COLORS = {
+  clear: 'bg-transparent text-gray-500 border border-gray-300',
+  slate: 'bg-slate-200 text-slate-800',
+  blue: 'bg-blue-100 text-blue-700',
+  navy: 'bg-blue-900 text-blue-100',
+  orange: 'bg-orange-100 text-orange-700',
+  purple: 'bg-purple-100 text-purple-700',
+  emerald: 'bg-emerald-700 text-emerald-100',
+  red: 'bg-red-100 text-red-700',
+  yellow: 'bg-yellow-100 text-yellow-700',
+}
 
 function emptyForm() {
   return {
     pay_class_name: '',
     code: '',
     description: '',
-    company_id: '',
+    tag_color: 'gray',
+    payment_type: 'Hourly',
+    fixed_amount: '',
+    company_ids: [],
     is_active: true
   }
 }
@@ -20,6 +35,44 @@ function PayClasses() {
   const [showModal, setShowModal] = useState(false)
   const [editing, setEditing] = useState(null)
   const [form, setForm] = useState(emptyForm())
+  const [sortConfig, setSortConfig] = useState({ key: 'pay_class_name', direction: 'asc' })
+
+  const requestSort = (key) => {
+    setSortConfig((prev) => ({
+      key,
+      direction: prev.key === key && prev.direction === 'asc' ? 'desc' : 'asc'
+    }))
+  }
+
+  const sortIndicator = (key) => {
+    if (sortConfig.key !== key) return ''
+    return sortConfig.direction === 'asc' ? ' ▲' : ' ▼'
+  }
+
+  const sortedRows = useMemo(() => {
+    const sorted = [...rows]
+    sorted.sort((a, b) => {
+      const aVal = a[sortConfig.key]
+      const bVal = b[sortConfig.key]
+
+      if (aVal == null && bVal == null) return 0
+      if (aVal == null) return 1
+      if (bVal == null) return -1
+
+      if (typeof aVal === 'boolean' || typeof bVal === 'boolean') {
+        const left = aVal ? 1 : 0
+        const right = bVal ? 1 : 0
+        return sortConfig.direction === 'asc' ? left - right : right - left
+      }
+
+      const left = String(aVal).toLowerCase()
+      const right = String(bVal).toLowerCase()
+      if (left < right) return sortConfig.direction === 'asc' ? -1 : 1
+      if (left > right) return sortConfig.direction === 'asc' ? 1 : -1
+      return 0
+    })
+    return sorted
+  }, [rows, sortConfig])
 
   const load = async () => {
     try {
@@ -44,7 +97,7 @@ function PayClasses() {
 
   const openNew = () => {
     setEditing(null)
-    setForm(emptyForm())
+    setForm({ ...emptyForm(), company_ids: companies.map((c) => c.company_id) })
     setShowModal(true)
   }
 
@@ -54,7 +107,10 @@ function PayClasses() {
       pay_class_name: row.pay_class_name,
       code: row.code,
       description: row.description || '',
-      company_id: row.company_id,
+      tag_color: row.tag_color || 'gray',
+      payment_type: row.payment_type || 'Hourly',
+      fixed_amount: row.fixed_amount != null ? row.fixed_amount : '',
+      company_ids: Array.isArray(row.company_ids) ? row.company_ids : [],
       is_active: row.is_active
     })
     setShowModal(true)
@@ -62,6 +118,10 @@ function PayClasses() {
 
   const handleSave = async (e) => {
     e.preventDefault()
+    if (form.company_ids.length === 0) {
+      toast.error('Select at least one company')
+      return
+    }
     try {
       if (editing) {
         await payClassApi.update(editing.pay_class_id, form)
@@ -95,6 +155,15 @@ function PayClasses() {
     setForm((prev) => ({ ...prev, [name]: type === 'checkbox' ? checked : value }))
   }
 
+  const onCompanyToggle = (companyId) => {
+    setForm((prev) => ({
+      ...prev,
+      company_ids: prev.company_ids.includes(companyId)
+        ? prev.company_ids.filter((id) => id !== companyId)
+        : [...prev.company_ids, companyId]
+    }))
+  }
+
   if (loading) {
     return <div className="text-gray-500">Loading pay classes...</div>
   }
@@ -116,29 +185,23 @@ function PayClasses() {
         <table className="min-w-full divide-y divide-gray-200">
           <thead className="bg-gray-50">
             <tr>
-              <th className="px-6 py-3 text-left text-xs font-medium uppercase text-gray-500">Name</th>
-              <th className="px-6 py-3 text-left text-xs font-medium uppercase text-gray-500">Code</th>
-              <th className="px-6 py-3 text-left text-xs font-medium uppercase text-gray-500">Company</th>
-              <th className="px-6 py-3 text-left text-xs font-medium uppercase text-gray-500">Status</th>
               <th className="px-6 py-3 text-left text-xs font-medium uppercase text-gray-500">Actions</th>
+              <th onClick={() => requestSort('pay_class_name')} className="px-6 py-3 text-left text-xs font-medium uppercase text-gray-500 cursor-pointer">Name{sortIndicator('pay_class_name')}</th>
+              <th onClick={() => requestSort('code')} className="px-6 py-3 text-left text-xs font-medium uppercase text-gray-500 cursor-pointer">Code{sortIndicator('code')}</th>
+              <th className="px-6 py-3 text-left text-xs font-medium uppercase text-gray-500">Tag Color</th>
+              <th onClick={() => requestSort('payment_type')} className="px-6 py-3 text-left text-xs font-medium uppercase text-gray-500 cursor-pointer">Payment Type{sortIndicator('payment_type')}</th>
+              <th onClick={() => requestSort('company_names')} className="px-6 py-3 text-left text-xs font-medium uppercase text-gray-500 cursor-pointer">Companies{sortIndicator('company_names')}</th>
+              <th onClick={() => requestSort('is_active')} className="px-6 py-3 text-left text-xs font-medium uppercase text-gray-500 cursor-pointer">Status{sortIndicator('is_active')}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-200 bg-white">
-            {rows.length === 0 && (
+            {sortedRows.length === 0 && (
               <tr>
-                <td className="px-6 py-8 text-center text-sm text-gray-500" colSpan="5">No pay classes found.</td>
+                <td className="px-6 py-8 text-center text-sm text-gray-500" colSpan="8">No pay classes found.</td>
               </tr>
             )}
-            {rows.map((row) => (
+            {sortedRows.map((row) => (
               <tr key={row.pay_class_id}>
-                <td className="px-6 py-4 text-sm text-gray-900">{row.pay_class_name}</td>
-                <td className="px-6 py-4 text-sm text-gray-700">{row.code}</td>
-                <td className="px-6 py-4 text-sm text-gray-700">{row.company_name}</td>
-                <td className="px-6 py-4 text-sm">
-                  <span className={`status-badge ${row.is_active ? 'status-approved' : 'status-draft'}`}>
-                    {row.is_active ? 'Active' : 'Inactive'}
-                  </span>
-                </td>
                 <td className="px-6 py-4 text-sm">
                   <div className="flex items-center gap-2">
                     <button onClick={() => openEdit(row)} className="text-gray-600 hover:text-gray-900">
@@ -148,6 +211,30 @@ function PayClasses() {
                       <TrashIcon className="h-5 w-5" />
                     </button>
                   </div>
+                </td>
+                <td className="px-6 py-4 text-sm text-gray-900">{row.pay_class_name}</td>
+                <td className="px-6 py-4 text-sm text-gray-700">{row.code}</td>
+                <td className="px-6 py-4 text-sm">
+                  <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${TAG_COLORS[row.tag_color] || TAG_COLORS.gray}`}>
+                    {row.code}
+                  </span>
+                </td>
+                <td className="px-6 py-4 text-sm text-gray-700">
+                  {row.payment_type === 'Fixed'
+                    ? <span className="font-medium text-amber-700">Fixed — ${parseFloat(row.fixed_amount || 0).toFixed(2)}</span>
+                    : 'Hourly'}
+                </td>
+                <td className="px-6 py-4 text-sm text-gray-700">
+                  {row.company_ids && row.company_ids.length > 0
+                    ? row.company_names.split(', ').map((name, i) => (
+                        <div key={i}>{name}</div>
+                      ))
+                    : '—'}
+                </td>
+                <td className="px-6 py-4 text-sm">
+                  <span className={`status-badge ${row.is_active ? 'status-approved' : 'status-draft'}`}>
+                    {row.is_active ? 'Active' : 'Inactive'}
+                  </span>
                 </td>
               </tr>
             ))}
@@ -166,12 +253,66 @@ function PayClasses() {
                   <h3 className="text-lg font-medium text-gray-900">{editing ? 'Edit Pay Class' : 'Add Pay Class'}</h3>
                   <input name="pay_class_name" value={form.pay_class_name} onChange={onChange} required placeholder="Pay class name" className="block w-full rounded-md border-gray-300" />
                   <input name="code" value={form.code} onChange={onChange} required placeholder="Code" className="block w-full rounded-md border-gray-300" />
-                  <select name="company_id" value={form.company_id} onChange={onChange} required className="block w-full rounded-md border-gray-300">
-                    <option value="">Select company</option>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Payment Type</label>
+                    <select
+                      name="payment_type"
+                      value={form.payment_type}
+                      onChange={onChange}
+                      className="block w-full rounded-md border-gray-300"
+                    >
+                      <option value="Hourly">Hourly (cost = hours × rate)</option>
+                      <option value="Fixed">Fixed (flat amount per timesheet)</option>
+                    </select>
+                  </div>
+                  {form.payment_type === 'Fixed' && (
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Fixed Amount (CAD)</label>
+                      <input
+                        type="number"
+                        name="fixed_amount"
+                        value={form.fixed_amount}
+                        onChange={onChange}
+                        min="0"
+                        step="0.01"
+                        required
+                        placeholder="150.00"
+                        className="block w-full rounded-md border-gray-300"
+                      />
+                    </div>
+                  )}
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Tag Color</label>
+                    <div className="flex flex-wrap gap-2">
+                      {['clear', 'slate', 'blue', 'navy', 'orange', 'purple', 'emerald', 'red', 'yellow'].map((color) => (
+                        <button
+                          key={color}
+                          type="button"
+                          onClick={() => setForm((prev) => ({ ...prev, tag_color: color }))}
+                          className={`px-3 py-1 rounded text-xs font-medium ${TAG_COLORS[color] || TAG_COLORS.gray} border-2 ${
+                            form.tag_color === color ? 'border-gray-800' : 'border-transparent'
+                          }`}
+                        >
+                          {color}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="rounded-md border border-gray-300 p-2 max-h-36 overflow-y-auto space-y-1">
+                    {companies.length === 0 && <span className="text-sm text-gray-400">No companies available</span>}
                     {companies.map((company) => (
-                      <option key={company.company_id} value={company.company_id}>{company.company_name}</option>
+                      <label key={company.company_id} className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={form.company_ids.includes(company.company_id)}
+                          onChange={() => onCompanyToggle(company.company_id)}
+                          className="rounded"
+                        />
+                        {company.company_name}
+                      </label>
                     ))}
-                  </select>
+                  </div>
+                  {form.company_ids.length === 0 && <p className="text-xs text-red-500 mt-1">Select at least one company</p>}
                   <textarea name="description" value={form.description} onChange={onChange} rows={3} placeholder="Description" className="block w-full rounded-md border-gray-300" />
                   <label className="flex items-center gap-2 text-sm text-gray-700">
                     <input type="checkbox" name="is_active" checked={form.is_active} onChange={onChange} />

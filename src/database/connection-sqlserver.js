@@ -21,6 +21,15 @@ const config = {
 const pool = new sql.ConnectionPool(config);
 const poolConnect = pool.connect();
 
+function inferSqlType(value) {
+  if (typeof value === 'boolean') return sql.Bit;
+  if (typeof value === 'number') {
+    return Number.isInteger(value) ? sql.Int : sql.Decimal(10, 2);
+  }
+  if (value instanceof Date) return sql.DateTime;
+  return sql.NVarChar;
+}
+
 // Handle connection errors
 pool.on('error', err => {
   console.error('SQL Server connection error:', err);
@@ -39,9 +48,10 @@ async function executeQuery(query, params = []) {
     const request = connection.request();
     
     // Add parameters to request
-    params.forEach((param, index) => {
-      if (param.name && param.value) {
-        request.input(param.name, param.type || sql.NVarChar, param.value);
+    params.forEach((param) => {
+      if (param && param.name) {
+        const type = param.type || inferSqlType(param.value);
+        request.input(param.name, type, param.value);
       }
     });
     
@@ -79,9 +89,10 @@ async function executeScalar(query, params = []) {
     const request = connection.request();
     
     // Add parameters to request
-    params.forEach((param, index) => {
-      if (param.name && param.value) {
-        request.input(param.name, param.type || sql.NVarChar, param.value);
+    params.forEach((param) => {
+      if (param && param.name) {
+        const type = param.type || inferSqlType(param.value);
+        request.input(param.name, type, param.value);
       }
     });
     

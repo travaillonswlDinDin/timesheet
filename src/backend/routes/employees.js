@@ -4,6 +4,8 @@ const Employee = require('../../database/models/Employee-sqlserver');
 
 const router = express.Router();
 
+const sqlGuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+
 // Validation middleware
 const validateEmployee = [
   body('first_name').trim().isLength({ min: 1, max: 100 }).withMessage('First name is required'),
@@ -11,12 +13,13 @@ const validateEmployee = [
   body('email').isEmail().withMessage('Valid email is required'),
   body('employee_number').trim().isLength({ min: 1, max: 50 }).withMessage('Employee number is required'),
   body('employee_type').isIn(['FullTime', 'PartTime', 'Contractor', 'Intern']).withMessage('Valid employee type is required'),
-  body('role').isIn(['Developer', 'Designer', 'Manager', 'Analyst', 'Tester', 'Administrator', 'Consultant', 'Specialist']).withMessage('Valid role is required'),
-  body('hire_date').isISO8601().withMessage('Valid hire date is required'),
-  body('hourly_rate').isFloat({ min: 0 }).withMessage('Hourly rate must be a positive number'),
-  body('end_date').optional().isISO8601().withMessage('Valid end date is required'),
-  body('department').optional().isLength({ max: 100 }).withMessage('Department must be less than 100 characters'),
-  body('company_id').optional().isUUID().withMessage('Valid company ID is required')
+  body('role').isIn(['Timesheet Submitter', 'Timesheet Approver']).withMessage('Valid role is required'),
+  body('hire_date').optional({ nullable: true, checkFalsy: true }).isISO8601().withMessage('Valid hire date is required'),
+  body('end_date').optional({ nullable: true, checkFalsy: true }).isISO8601().withMessage('Valid end date is required'),
+  body('department').optional({ nullable: true }).isLength({ max: 100 }).withMessage('Department must be less than 100 characters'),
+  body('trade_class_id').optional({ nullable: true, checkFalsy: true }).matches(sqlGuidRegex).withMessage('Valid trade class ID is required'),
+  body('company_id').optional({ nullable: true, checkFalsy: true }).matches(sqlGuidRegex).withMessage('Valid company ID is required'),
+  body('manager_id').optional({ nullable: true, checkFalsy: true }).matches(sqlGuidRegex).withMessage('Valid manager ID is required')
 ];
 
 // GET /api/employees - Get all employees
@@ -33,6 +36,22 @@ router.get('/', async (req, res) => {
     res.json(employees);
   } catch (error) {
     console.error('Error fetching employees:', error);
+    res.status(500).json({ error: 'Failed to fetch employees' });
+  }
+});
+
+// GET /api/employees/with-role-companies - Get all employees with role companies
+router.get('/with-role-companies', async (req, res) => {
+  try {
+    const { employeeType, companyId, isActive } = req.query;
+    const filters = {};
+    if (employeeType) filters.employeeType = employeeType;
+    if (companyId) filters.companyId = companyId;
+    if (isActive !== undefined) filters.isActive = isActive === 'true';
+    const employees = await Employee.getAllWithRoleCompanies(filters);
+    res.json(employees);
+  } catch (error) {
+    console.error('Error fetching employees with role companies:', error);
     res.status(500).json({ error: 'Failed to fetch employees' });
   }
 });
@@ -128,8 +147,8 @@ router.post('/', validateEmployee, async (req, res) => {
         return res.status(400).json({ error: 'Employee number already exists' });
       }
     }
-    if (error.message.includes('Contractors must be assigned to a company')) {
-      return res.status(400).json({ error: 'Contractors must be assigned to a company' });
+    if (error.message.includes('All employees must be assigned to a company')) {
+      return res.status(400).json({ error: 'Contractor must be assigned to a company' });
     }
     res.status(500).json({ error: 'Failed to create employee' });
   }
@@ -140,7 +159,9 @@ router.put('/:id', validateEmployee, async (req, res) => {
   try {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
-      return res.status(400).json({ errors: errors.array() });
+      const details = errors.array();
+      console.error('Employee update validation failed:', details);
+      return res.status(400).json({ errors: details });
     }
 
     const employee = await Employee.update(req.params.id, req.body);
@@ -160,8 +181,8 @@ router.put('/:id', validateEmployee, async (req, res) => {
         return res.status(400).json({ error: 'Employee number already exists' });
       }
     }
-    if (error.message.includes('Contractors must be assigned to a company')) {
-      return res.status(400).json({ error: 'Contractors must be assigned to a company' });
+    if (error.message.includes('All employees must be assigned to a company')) {
+      return res.status(400).json({ error: 'Contractor must be assigned to a company' });
     }
     res.status(500).json({ error: 'Failed to update employee' });
   }
@@ -183,6 +204,32 @@ router.delete('/:id', async (req, res) => {
       return res.status(400).json({ error: 'Cannot delete employee with timesheet entries' });
     }
     res.status(500).json({ error: 'Failed to delete employee' });
+  }
+});
+
+// GET /api/employees/:id/role-companies - Get role companies for an employee
+router.get('/:id/role-companies', async (req, res) => {
+  try {
+    const companies = await Employee.getRoleCompanies(req.params.id);
+    res.json(companies);
+  } catch (error) {
+    console.error('Error fetching role companies:', error);
+    res.status(500).json({ error: 'Failed to fetch role companies' });
+  }
+});
+
+// PUT /api/employees/:id/role-companies - Set role companies for an employee
+router.put('/:id/role-companies', async (req, res) => {
+  try {
+    const { company_ids } = req.body;
+    if (!Array.isArray(company_ids)) {
+      return res.status(400).json({ error: 'company_ids must be an array' });
+    }
+    const companies = await Employee.setRoleCompanies(req.params.id, company_ids);
+    res.json(companies);
+  } catch (error) {
+    console.error('Error setting role companies:', error);
+    res.status(500).json({ error: 'Failed to set role companies' });
   }
 });
 

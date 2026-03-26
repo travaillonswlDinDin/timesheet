@@ -115,7 +115,7 @@ dbml model TimesheetDomain {
     
     enum Role {
       label = "Role";
-      values = ["Developer", "Designer", "Manager", "Analyst", "Tester", "Administrator", "Consultant", "Specialist"];
+      values = ["Timesheet Submitter", "Timesheet Approver"];
     }
     
     entity Company {
@@ -146,6 +146,10 @@ dbml model TimesheetDomain {
       
       field address : text {
         label = "Address";
+      }
+
+      field reportingDepartment : string {
+        label = "ANC Reporting Department";
       }
       
       field isActive : boolean {
@@ -182,9 +186,9 @@ dbml model TimesheetDomain {
         cardinality = "one-to-many";
       }
       
-      // Companies can have multiple pay classes
-      relation companyPayClasses : PayClass {
-        from = PayClass.companyId;
+      // Companies can have multiple pay classes (many-to-many via PayClassCompany)
+      relation companyPayClasses : PayClassCompany {
+        from = PayClassCompany.companyId;
         to = Company.companyId;
         kind = "association";
         cardinality = "one-to-many";
@@ -257,6 +261,11 @@ dbml model TimesheetDomain {
         label = "Company ID";
         // Required only for contractors - links to their contracting company
       }
+
+      field tradeClassId : uuid {
+        label = "Trade Class ID";
+        // Optional skill/trade classification for employees
+      }
       
       field hireDate : date {
         label = "Hire Date";
@@ -275,9 +284,16 @@ dbml model TimesheetDomain {
       
       field hourlyRate : decimal {
         label = "Hourly Rate";
-        required = true;
+        // Stored for direct-rate employees.
+        // Contractors inherit rates from TradeRate using company + trade class + pay class context.
         precision = 10;
         scale = 2;
+      }
+
+      field inheritedRateSource : string {
+        label = "Inherited Rate Source";
+        // For contractors, this points to active TradeRate resolution rules.
+        default = "TradeRate";
       }
       
       field department : string {
@@ -302,6 +318,13 @@ dbml model TimesheetDomain {
         cardinality = "many-to-one";
         // Contractors are linked to their contracting company
       }
+
+      relation employeeTradeClass : TradeClass {
+        from = Employee.tradeClassId;
+        to = TradeClass.tradeClassId;
+        kind = "association";
+        cardinality = "many-to-one";
+      }
       
       relation employeeUser : User {
         from = User.employeeId;
@@ -317,6 +340,17 @@ dbml model TimesheetDomain {
       constraint ContractorRequiresCompany {
         description = "Contractors must be assigned to a company";
         check = "employeeType != 'Contractor' OR companyId IS NOT NULL";
+      }
+
+      // Business rule: Contractors derive pay from trade rates
+      constraint ContractorRequiresTradeClassForInheritedRate {
+        description = "Contractors must have trade class to resolve inherited trade rates";
+        check = "employeeType != 'Contractor' OR tradeClassId IS NOT NULL";
+      }
+
+      constraint ContractorShouldNotUseDirectHourlyRate {
+        description = "Contractors should not use direct individual hourly rates";
+        check = "employeeType != 'Contractor' OR hourlyRate IS NULL OR hourlyRate = 0";
       }
     }
     
@@ -416,11 +450,6 @@ dbml model TimesheetDomain {
         required = true;
         unique = true;
       }
-      
-      field companyId : uuid {
-        label = "Company ID";
-        required = true;
-      }
 
       field description : text {
         label = "Description";
@@ -447,15 +476,52 @@ dbml model TimesheetDomain {
         default = now();
       }
 
-      relation payClassCompany : Company {
-        from = PayClass.companyId;
-        to = Company.companyId;
-        kind = "association";
-        cardinality = "many-to-one";
+      // A pay class can apply to one or more companies via PayClassCompany junction
+      relation payClassCompanies : PayClassCompany {
+        from = PayClassCompany.payClassId;
+        to = PayClass.payClassId;
+        kind = "composition";
+        cardinality = "one-to-many";
       }
 
       lifecycle use PayClassLifecycle;
       role use PayClassRole;
+    }
+
+    entity PayClassCompany {
+      label = "Pay Class Company";
+      category = "junction";
+      kind = "association";
+
+      field payClassCompanyId : uuid {
+        label = "Pay Class Company ID";
+        required = true;
+        unique = true;
+      }
+
+      field payClassId : uuid {
+        label = "Pay Class ID";
+        required = true;
+      }
+
+      field companyId : uuid {
+        label = "Company ID";
+        required = true;
+      }
+
+      relation junctionPayClass : PayClass {
+        from = PayClassCompany.payClassId;
+        to = PayClass.payClassId;
+        kind = "association";
+        cardinality = "many-to-one";
+      }
+
+      relation junctionCompany : Company {
+        from = PayClassCompany.companyId;
+        to = Company.companyId;
+        kind = "association";
+        cardinality = "many-to-one";
+      }
     }
 
     entity TradeRate {
@@ -469,6 +535,14 @@ dbml model TimesheetDomain {
         unique = true;
       }
 
+      field tradeRateName : string {
+        label = "Trade Rate Name";
+        required = true;
+        maxLength = 200;
+        generated = true;
+        // Auto-generated identifier in format TR-00001. Read-only; set by the system on creation.
+      }
+
       field tradeClassId : uuid {
         label = "Trade Class ID";
         required = true;
@@ -476,6 +550,11 @@ dbml model TimesheetDomain {
 
       field payClassId : uuid {
         label = "Pay Class ID";
+        required = true;
+      }
+
+      field payCode : string {
+        label = "Pay Code";
         required = true;
       }
       
@@ -678,6 +757,7 @@ dbml model TimesheetDomain {
     
     entity Asset {
       label = "Asset";
+      description = "Equipment and vehicles (e.g. trucks, boom lifts, generators) — not people.";
       category = "master";
       kind = "root";
       
@@ -688,7 +768,8 @@ dbml model TimesheetDomain {
       }
       
       field name : string {
-        label = "Asset Name";
+        label = "Equipment Name";
+        description = "Type of equipment (e.g. Personal Truck, Crew Truck, Boom Lift)";
         required = true;
       }
       
@@ -697,7 +778,8 @@ dbml model TimesheetDomain {
       }
       
       field resource : string {
-        label = "Resource";
+        label = "Assigned To";
+        description = "Person or crew the equipment is assigned to (e.g. Jason Mayhew, Insulation Crew)";
         required = true;
       }
       
@@ -885,11 +967,257 @@ dbml model TimesheetDomain {
   }
   
   context TimeTracking {
-    
-    entity TimesheetEntry {
-      label = "Timesheet Entry";
+
+    entity Timesheet {
+      label = "Timesheet (Weekly Header)";
+      category = "transactional";
+      kind = "root";
+      // One timesheet per contractor per week per project.
+      // Header displays: contractor number, full name, trade class, week start date, project number.
+
+      field timesheetId : uuid {
+        label = "Timesheet ID";
+        required = true;
+        unique = true;
+      }
+
+      field employeeId : uuid {
+        label = "Employee/Contractor ID";
+        required = true;
+        // The contractor whose work is being logged
+      }
+
+      field projectId : uuid {
+        label = "Project ID";
+        required = true;
+        // Project from the contractor's company
+      }
+
+      field weekStartDate : date {
+        label = "Week Start Date";
+        required = true;
+        // Must be a Monday (start of the week, calendar format)
+      }
+
+      field status : TimesheetStatus {
+        label = "Status";
+        default = "Draft";
+      }
+
+      field submittedDate : datetime {
+        label = "Submitted Date";
+        readonly = true;
+      }
+
+      field approvedDate : datetime {
+        label = "Approved Date";
+        readonly = true;
+      }
+
+      field approvedBy : uuid {
+        label = "Approved By";
+      }
+
+      field enteredByEmployeeId : uuid {
+        label = "Entered By Employee ID";
+        // The ANC employee who entered this timesheet on behalf of the contractor
+      }
+
+      field notes : text {
+        label = "Notes";
+      }
+
+      field createdDate : datetime {
+        label = "Created Date";
+        default = now();
+      }
+
+      field updatedDate : datetime {
+        label = "Updated Date";
+        default = now();
+      }
+
+      // --- Header display (derived/joined) ---
+      // employeeNumber (contractor number)
+      // firstName + lastName (full name)
+      // tradeClassName (from employee -> tradeClass)
+      // projectCode (project number from company's project)
+
+      relation timesheetEmployee : Employee {
+        from = Timesheet.employeeId;
+        to = Employee.employeeId;
+        kind = "association";
+        cardinality = "many-to-one";
+      }
+
+      relation timesheetProject : Project {
+        from = Timesheet.projectId;
+        to = Project.projectId;
+        kind = "association";
+        cardinality = "many-to-one";
+      }
+
+      relation timesheetApprover : Employee {
+        from = Timesheet.approvedBy;
+        to = Employee.employeeId;
+        kind = "association";
+        cardinality = "many-to-one";
+      }
+
+      relation timesheetEnteredBy : Employee {
+        from = Timesheet.enteredByEmployeeId;
+        to = Employee.employeeId;
+        kind = "association";
+        cardinality = "many-to-one";
+      }
+
+      relation timesheetLines : TimesheetLine {
+        from = TimesheetLine.timesheetId;
+        to = Timesheet.timesheetId;
+        kind = "composition";
+        cardinality = "one-to-many";
+      }
+
+      lifecycle use TimesheetLifecycle;
+
+      constraint UniqueWeeklyTimesheet {
+        description = "Only one timesheet per contractor per project per week";
+        check = "UNIQUE(employeeId, projectId, weekStartDate)";
+      }
+
+      constraint WeekStartMustBeMonday {
+        description = "Week start date must be a Monday";
+        check = "DAYOFWEEK(weekStartDate) = 2";
+      }
+    }
+
+    entity TimesheetLine {
+      label = "Timesheet Line (Work Order Entry)";
       category = "transactional";
       kind = "child";
+      // Each line represents one work order + pay class combination for the week.
+      // Hours are entered per day (Mon-Sun).
+
+      field lineId : uuid {
+        label = "Line ID";
+        required = true;
+        unique = true;
+      }
+
+      field timesheetId : uuid {
+        label = "Timesheet ID";
+        required = true;
+      }
+
+      field workOrderNumber : string {
+        label = "Work Order Number";
+        required = true;
+      }
+
+      field payClassId : uuid {
+        label = "Pay Class ID";
+        required = true;
+        // Determines the rate type (Regular, Overtime, etc.)
+      }
+
+      field mondayHours : decimal {
+        label = "Monday Hours";
+        default = 0;
+        precision = 5;
+        scale = 2;
+      }
+
+      field tuesdayHours : decimal {
+        label = "Tuesday Hours";
+        default = 0;
+        precision = 5;
+        scale = 2;
+      }
+
+      field wednesdayHours : decimal {
+        label = "Wednesday Hours";
+        default = 0;
+        precision = 5;
+        scale = 2;
+      }
+
+      field thursdayHours : decimal {
+        label = "Thursday Hours";
+        default = 0;
+        precision = 5;
+        scale = 2;
+      }
+
+      field fridayHours : decimal {
+        label = "Friday Hours";
+        default = 0;
+        precision = 5;
+        scale = 2;
+      }
+
+      field saturdayHours : decimal {
+        label = "Saturday Hours";
+        default = 0;
+        precision = 5;
+        scale = 2;
+      }
+
+      field sundayHours : decimal {
+        label = "Sunday Hours";
+        default = 0;
+        precision = 5;
+        scale = 2;
+      }
+
+      field totalHours : decimal {
+        label = "Total Hours";
+        precision = 5;
+        scale = 2;
+        computed = true;
+        // Sum of mondayHours through sundayHours
+      }
+
+      field createdDate : datetime {
+        label = "Created Date";
+        default = now();
+      }
+
+      field updatedDate : datetime {
+        label = "Updated Date";
+        default = now();
+      }
+
+      relation lineTimesheet : Timesheet {
+        from = TimesheetLine.timesheetId;
+        to = Timesheet.timesheetId;
+        kind = "composition";
+        cardinality = "many-to-one";
+      }
+
+      relation linePayClass : PayClass {
+        from = TimesheetLine.payClassId;
+        to = PayClass.payClassId;
+        kind = "association";
+        cardinality = "many-to-one";
+      }
+
+      constraint DailyHoursMax {
+        description = "Daily hours per line cannot exceed 24";
+        check = "mondayHours <= 24 AND tuesdayHours <= 24 AND wednesdayHours <= 24 AND thursdayHours <= 24 AND fridayHours <= 24 AND saturdayHours <= 24 AND sundayHours <= 24";
+      }
+
+      constraint HoursNonNegative {
+        description = "Hours cannot be negative";
+        check = "mondayHours >= 0 AND tuesdayHours >= 0 AND wednesdayHours >= 0 AND thursdayHours >= 0 AND fridayHours >= 0 AND saturdayHours >= 0 AND sundayHours >= 0";
+      }
+    }
+
+    // Kept for backward compatibility reference; new entry model is Timesheet + TimesheetLine
+    entity TimesheetEntry {
+      label = "Timesheet Entry (Legacy)";
+      category = "transactional";
+      kind = "child";
+      deprecated = true;
       
       field entryId : uuid {
         label = "Entry ID";
@@ -996,7 +1324,17 @@ dbml model TimesheetDomain {
       }
     }
     
+    enum TimesheetStatus {
+      Draft;
+      Submitted;
+      Approved;
+      Rejected;
+      Billed;
+    }
+
+    // Legacy enum — retained for reference
     enum TaskType {
+      deprecated = true;
       Development;
       Testing;
       Documentation;
@@ -1007,7 +1345,9 @@ dbml model TimesheetDomain {
       Other;
     }
     
+    // Legacy enum — alias for TimesheetStatus
     enum EntryStatus {
+      deprecated = true;
       Draft;
       Submitted;
       Approved;
@@ -1015,8 +1355,31 @@ dbml model TimesheetDomain {
       Billed;
     }
     
+    lifecycle TimesheetLifecycle {
+      entity = Timesheet;
+      
+      state Draft {
+        initial = true;
+      }
+      
+      state Submitted {
+      }
+      
+      state Approved {
+      }
+      
+      state Rejected {
+      }
+      
+      state Billed {
+        final = true;
+      }
+    }
+
+    // Legacy lifecycle — retained for reference
     lifecycle TimesheetEntryLifecycle {
       entity = TimesheetEntry;
+      deprecated = true;
       
       state Draft {
         initial = true;
@@ -1037,7 +1400,7 @@ dbml model TimesheetDomain {
     }
     
     workflow TimesheetApprovalWorkflow {
-      entity = TimesheetEntry;
+      entity = Timesheet;
       state-field = "status";
       
       state Draft {
@@ -1057,31 +1420,31 @@ dbml model TimesheetDomain {
         final = true;
       }
       
-      transition SubmitEntry {
+      transition SubmitTimesheet {
         from = "Draft";
         to = "Submitted";
-        action = SubmitTimesheetEntry;
+        action = SubmitTimesheet;
         role = EmployeeRole;
       }
       
-      transition ApproveEntry {
+      transition ApproveTimesheet {
         from = "Submitted";
         to = "Approved";
-        action = ApproveTimesheetEntry;
+        action = ApproveTimesheet;
         role = ManagerRole;
       }
       
-      transition RejectEntry {
+      transition RejectTimesheet {
         from = "Submitted";
         to = "Rejected";
-        action = RejectTimesheetEntry;
+        action = RejectTimesheet;
         role = ManagerRole;
       }
       
       transition MarkBilled {
         from = "Approved";
         to = "Billed";
-        action = MarkEntryAsBilled;
+        action = MarkTimesheetBilled;
         role = AdminRole;
       }
     }
@@ -1091,46 +1454,48 @@ dbml model TimesheetDomain {
     
     metrics TimesheetMetrics {
       metric TotalHoursByProject {
-        entity = TimesheetEntry;
-        field = "hoursWorked";
+        entity = TimesheetLine;
+        field = "totalHours";
         aggregation = "sum";
-        group-by = "projectId";
+        group-by = "Timesheet.projectId";
       }
       
       metric TotalHoursByEmployee {
-        entity = TimesheetEntry;
-        field = "hoursWorked";
+        entity = TimesheetLine;
+        field = "totalHours";
         aggregation = "sum";
-        group-by = "employeeId";
+        group-by = "Timesheet.employeeId";
       }
       
-      metric AverageHoursPerDay {
-        entity = TimesheetEntry;
-        field = "hoursWorked";
-        aggregation = "avg";
+      metric TotalHoursByWorkOrder {
+        entity = TimesheetLine;
+        field = "totalHours";
+        aggregation = "sum";
+        group-by = "workOrderNumber";
       }
       
       report WeeklyTimesheetReport {
-        entity = TimesheetEntry;
+        entity = Timesheet;
         kind = "tabular";
         metric-ref = TotalHoursByEmployee;
       }
       
       dashboard ProjectDashboard {
         metric-ref = TotalHoursByProject;
+        metric-ref = TotalHoursByWorkOrder;
       }
     }
   }
   
   permissions TimesheetPermissions {
-    entity = TimesheetEntry;
+    entity = Timesheet;
     
     role EmployeeRole {
       allow = "create, read, update, submit";
     }
     
     role ManagerRole {
-      allow = "read, approve, cancel, amend";
+      allow = "read, approve, reject, amend";
     }
     
     role AdminRole {
@@ -1138,36 +1503,37 @@ dbml model TimesheetDomain {
     }
   }
   
-  action SubmitTimesheetEntry {
+  action SubmitTimesheet {
     kind = "server";
-    entity = TimesheetEntry;
-    handler = "submitTimesheetEntry";
-    step = "validateEntry";
+    entity = Timesheet;
+    handler = "submitTimesheet";
+    step = "validateTimesheet";
+    step = "validateLines";
     step = "updateStatus";
-    step = "notifyManager";
+    step = "notifyApprover";
   }
   
-  action ApproveTimesheetEntry {
+  action ApproveTimesheet {
     kind = "server";
-    entity = TimesheetEntry;
-    handler = "approveTimesheetEntry";
+    entity = Timesheet;
+    handler = "approveTimesheet";
     step = "validateApproval";
     step = "updateApprovedStatus";
-    step = "notifyEmployee";
+    step = "notifySubmitter";
   }
   
-  action RejectTimesheetEntry {
+  action RejectTimesheet {
     kind = "server";
-    entity = TimesheetEntry;
-    handler = "rejectTimesheetEntry";
+    entity = Timesheet;
+    handler = "rejectTimesheet";
     step = "updateRejectedStatus";
-    step = "notifyEmployee";
+    step = "notifySubmitter";
   }
   
-  action MarkEntryAsBilled {
+  action MarkTimesheetBilled {
     kind = "server";
-    entity = TimesheetEntry;
-    handler = "markEntryAsBilled";
+    entity = Timesheet;
+    handler = "markTimesheetBilled";
     step = "updateBilledStatus";
   }
 }

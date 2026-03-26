@@ -42,7 +42,7 @@ CREATE TABLE employees (
     CONSTRAINT FK_employees_manager FOREIGN KEY (manager_id) REFERENCES employees(employee_id),
     CONSTRAINT FK_employees_company FOREIGN KEY (company_id) REFERENCES companies(company_id),
     CONSTRAINT CK_employees_employee_type CHECK (employee_type IN ('FullTime', 'PartTime', 'Contractor', 'Intern')),
-    CONSTRAINT CK_employees_role CHECK (role IN ('Developer', 'Designer', 'Manager', 'Analyst', 'Tester', 'Administrator', 'Consultant', 'Specialist')),
+    CONSTRAINT CK_employees_role CHECK (role IN ('Timesheet Submitter', 'Timesheet Approver')),
     CONSTRAINT CK_contractor_requires_company CHECK (
         (employee_type = 'Contractor' AND company_id IS NOT NULL) OR 
         (employee_type != 'Contractor')

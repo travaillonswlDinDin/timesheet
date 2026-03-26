@@ -3,7 +3,7 @@ const { executeQuery, sql } = require('../connection-sqlserver');
 class TradeRate {
   static async findAll(filters = {}) {
     let query = `
-      SELECT tr.*, tc.trade_class_name, tc.code AS trade_class_code,
+      SELECT tr.*, tc.trade_class_name, tc.description AS trade_class_description, tc.code AS trade_class_code,
              pc.pay_class_name, pc.code AS pay_class_code
       FROM trade_rates tr
       JOIN trade_classes tc ON tr.trade_class_id = tc.trade_class_id
@@ -39,7 +39,7 @@ class TradeRate {
 
   static async findById(id) {
     const query = `
-      SELECT tr.*, tc.trade_class_name, tc.code AS trade_class_code,
+      SELECT tr.*, tc.trade_class_name, tc.description AS trade_class_description, tc.code AS trade_class_code,
              pc.pay_class_name, pc.code AS pay_class_code
       FROM trade_rates tr
       JOIN trade_classes tc ON tr.trade_class_id = tc.trade_class_id
@@ -56,14 +56,24 @@ class TradeRate {
 
   static async create(data) {
     const query = `
-      INSERT INTO trade_rates (trade_class_id, pay_class_id, rate_cost, effective_date, end_date, is_active)
+      INSERT INTO trade_rates (trade_rate_name, trade_class_id, pay_class_id, pay_code, rate_cost, effective_date, end_date, is_active)
       OUTPUT INSERTED.*
-      VALUES (@trade_class_id, @pay_class_id, @rate_cost, @effective_date, @end_date, @is_active)
+      SELECT
+        CONCAT('TR-', RIGHT(CONCAT('00000', CAST(COALESCE(MAX(TRY_CAST(SUBSTRING(trade_rate_name, 4, 20) AS INT)), 0) + 1 AS VARCHAR(20))), 5)),
+        @trade_class_id,
+        @pay_class_id,
+        @pay_code,
+        @rate_cost,
+        @effective_date,
+        @end_date,
+        @is_active
+      FROM trade_rates WITH (UPDLOCK, HOLDLOCK)
     `;
 
     const params = [
       { name: 'trade_class_id', value: data.trade_class_id, type: sql.UniqueIdentifier },
       { name: 'pay_class_id', value: data.pay_class_id, type: sql.UniqueIdentifier },
+      { name: 'pay_code', value: data.pay_code, type: sql.NVarChar(50) },
       { name: 'rate_cost', value: data.rate_cost, type: sql.Decimal(10, 2) },
       { name: 'effective_date', value: data.effective_date, type: sql.Date },
       { name: 'end_date', value: data.end_date || null, type: sql.Date },
@@ -77,6 +87,8 @@ class TradeRate {
   static async update(id, data) {
     const fields = [];
     const params = [];
+
+    delete data.trade_rate_name;
 
     Object.entries(data).forEach(([key, value]) => {
       if (value !== undefined) {

@@ -41,6 +41,16 @@ export const employeeApi = {
     const response = await api.get('/employees')
     return response.data
   },
+
+  getContractors: async () => {
+    const response = await api.get('/employees/contractors')
+    return response.data
+  },
+
+  getFullTime: async () => {
+    const response = await api.get('/employees/fulltime')
+    return response.data
+  },
   
   getSummary: async () => {
     const response = await api.get('/employees/summary')
@@ -69,6 +79,21 @@ export const employeeApi = {
   
   getSubordinates: async (managerId) => {
     const response = await api.get(`/employees/${managerId}/subordinates`)
+    return response.data
+  },
+
+  getWithRoleCompanies: async () => {
+    const response = await api.get('/employees/with-role-companies')
+    return response.data
+  },
+
+  getRoleCompanies: async (id) => {
+    const response = await api.get(`/employees/${id}/role-companies`)
+    return response.data
+  },
+
+  setRoleCompanies: async (id, companyIds) => {
+    const response = await api.put(`/employees/${id}/role-companies`, { company_ids: companyIds })
     return response.data
   }
 }
@@ -174,18 +199,18 @@ export const timesheetApi = {
     const response = await api.post(`/timesheets/${id}/reject`, { approverId })
     return response.data
   },
-  
-  getPendingApprovals: async (managerId) => {
-    const response = await api.get(`/timesheets/pending-approvals/${managerId}`)
+
+  getOccupiedWeeks: async (employeeId) => {
+    const response = await api.get(`/timesheets/employee/${employeeId}/weeks`)
     return response.data
   },
-  
-  getWeeklyHours: async (employeeId, startDate, endDate) => {
-    const response = await api.get(`/timesheets/weekly-hours/${employeeId}`, {
-      params: { startDate, endDate }
-    })
+
+  duplicate: async (id, weekStartDate, employeeId) => {
+    const body = { week_start_date: weekStartDate }
+    if (employeeId) body.employee_id = employeeId
+    const response = await api.post(`/timesheets/${id}/duplicate`, body)
     return response.data
-  }
+  },
 }
 
 // Reports API
@@ -309,6 +334,92 @@ export const payClassApi = {
     const response = await api.delete(`/pay-classes/${id}`)
     return response.data
   }
+}
+
+// Asset API
+export const assetApi = {
+  getAll: async (filters = {}) => {
+    const response = await api.get('/assets', { params: filters })
+    return response.data
+  },
+
+  getActive: async () => {
+    const response = await api.get('/assets/active')
+    return response.data
+  },
+
+  getById: async (id) => {
+    const response = await api.get(`/assets/${id}`)
+    return response.data
+  },
+
+  create: async (data) => {
+    const response = await api.post('/assets', data)
+    return response.data
+  },
+
+  update: async (id, data) => {
+    const response = await api.put(`/assets/${id}`, data)
+    return response.data
+  },
+
+  delete: async (id) => {
+    const response = await api.delete(`/assets/${id}`)
+    return response.data
+  },
+}
+
+// Asset Timesheet API
+export const assetTimesheetApi = {
+  getAll: async (filters = {}) => {
+    const response = await api.get('/asset-timesheets', { params: filters })
+    return response.data
+  },
+
+  getById: async (id) => {
+    const response = await api.get(`/asset-timesheets/${id}`)
+    return response.data
+  },
+
+  create: async (data) => {
+    const response = await api.post('/asset-timesheets', data)
+    return response.data
+  },
+
+  update: async (id, data) => {
+    const response = await api.put(`/asset-timesheets/${id}`, data)
+    return response.data
+  },
+
+  delete: async (id) => {
+    const response = await api.delete(`/asset-timesheets/${id}`)
+    return response.data
+  },
+
+  submit: async (id) => {
+    const response = await api.post(`/asset-timesheets/${id}/submit`)
+    return response.data
+  },
+
+  getOccupiedWeeks: async (assetId) => {
+    const response = await api.get(`/asset-timesheets/asset/${assetId}/weeks`)
+    return response.data
+  },
+
+  duplicate: async (id, weekStartDate) => {
+    const response = await api.post(`/asset-timesheets/${id}/duplicate`, { week_start_date: weekStartDate })
+    return response.data
+  },
+
+  approve: async (id, approverId) => {
+    const response = await api.post(`/asset-timesheets/${id}/approve`, { approverId })
+    return response.data
+  },
+
+  reject: async (id, approverId) => {
+    const response = await api.post(`/asset-timesheets/${id}/reject`, { approverId })
+    return response.data
+  },
 }
 
 // Trade Rates API

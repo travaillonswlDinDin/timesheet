@@ -8,10 +8,11 @@ const router = express.Router();
 const validateProject = [
   body('project_name').trim().isLength({ min: 1, max: 200 }).withMessage('Project name is required'),
   body('project_code').trim().isLength({ min: 1, max: 50 }).withMessage('Project code is required'),
+  body('company_id').optional({ nullable: true, checkFalsy: true }).isUUID().withMessage('Valid company ID is required'),
   body('start_date').isISO8601().withMessage('Valid start date is required'),
-  body('end_date').optional().isISO8601().withMessage('Valid end date is required'),
-  body('budget').optional().isFloat({ min: 0 }).withMessage('Budget must be a positive number'),
-  body('client_name').optional().trim().isLength({ max: 200 })
+  body('end_date').optional({ nullable: true, checkFalsy: true }).isISO8601().withMessage('Valid end date is required'),
+  body('budget').optional({ nullable: true, checkFalsy: true }).isFloat({ min: 0 }).withMessage('Budget must be a positive number'),
+  body('client_name').optional({ nullable: true }).trim().isLength({ max: 200 })
 ];
 
 // GET /api/projects - List all projects

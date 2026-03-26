@@ -24,8 +24,10 @@ IF OBJECT_ID('trade_rates', 'U') IS NULL
 BEGIN
     CREATE TABLE trade_rates (
         trade_rate_id UNIQUEIDENTIFIER DEFAULT NEWID() PRIMARY KEY,
+        trade_rate_name NVARCHAR(200) NOT NULL,
         trade_class_id UNIQUEIDENTIFIER NOT NULL,
         pay_class_id UNIQUEIDENTIFIER NOT NULL,
+        pay_code NVARCHAR(50) NOT NULL,
         rate_cost DECIMAL(10,2) NOT NULL,
         effective_date DATE NOT NULL,
         end_date DATE NULL,

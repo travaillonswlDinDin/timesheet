@@ -9,7 +9,8 @@ const validateCompany = [
   body('company_name').trim().isLength({ min: 1, max: 200 }).withMessage('Company name is required'),
   body('contact_email').isEmail().withMessage('Valid contact email is required'),
   body('contact_phone').optional().isLength({ max: 50 }).withMessage('Contact phone must be less than 50 characters'),
-  body('address').optional().isLength({ max: 1000 }).withMessage('Address must be less than 1000 characters')
+  body('address').optional().isLength({ max: 1000 }).withMessage('Address must be less than 1000 characters'),
+  body('reporting_department').optional({ nullable: true }).isLength({ max: 100 }).withMessage('Reporting department must be less than 100 characters')
 ];
 
 // GET /api/companies/with-contractor-stats - Get all companies with contractor statistics

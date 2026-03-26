@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { PlusIcon, PencilIcon, TrashIcon } from '@heroicons/react/24/outline'
 import { toast } from 'react-hot-toast'
 import { tradeClassApi } from '../services/api'
@@ -18,6 +18,44 @@ function TradeClasses() {
   const [showModal, setShowModal] = useState(false)
   const [editing, setEditing] = useState(null)
   const [form, setForm] = useState(emptyForm())
+  const [sortConfig, setSortConfig] = useState({ key: 'code', direction: 'asc' })
+
+  const requestSort = (key) => {
+    setSortConfig((prev) => ({
+      key,
+      direction: prev.key === key && prev.direction === 'asc' ? 'desc' : 'asc'
+    }))
+  }
+
+  const sortIndicator = (key) => {
+    if (sortConfig.key !== key) return ''
+    return sortConfig.direction === 'asc' ? ' ▲' : ' ▼'
+  }
+
+  const sortedRows = useMemo(() => {
+    const sorted = [...rows]
+    sorted.sort((a, b) => {
+      const aVal = a[sortConfig.key]
+      const bVal = b[sortConfig.key]
+
+      if (aVal == null && bVal == null) return 0
+      if (aVal == null) return 1
+      if (bVal == null) return -1
+
+      if (typeof aVal === 'boolean' || typeof bVal === 'boolean') {
+        const left = aVal ? 1 : 0
+        const right = bVal ? 1 : 0
+        return sortConfig.direction === 'asc' ? left - right : right - left
+      }
+
+      const left = String(aVal).toLowerCase()
+      const right = String(bVal).toLowerCase()
+      if (left < right) return sortConfig.direction === 'asc' ? -1 : 1
+      if (left > right) return sortConfig.direction === 'asc' ? 1 : -1
+      return 0
+    })
+    return sorted
+  }, [rows, sortConfig])
 
   const load = async () => {
     try {
@@ -74,8 +112,8 @@ function TradeClasses() {
   const handleDelete = async (row) => {
     if (!window.confirm(`Delete trade class ${row.trade_class_name}?`)) return
     try {
-      await tradeClassApi.delete(row.trade_class_id)
-      toast.success('Trade class deleted')
+      const response = await tradeClassApi.delete(row.trade_class_id)
+      toast.success(response?.message || 'Trade class deleted')
       await load()
     } catch (error) {
       toast.error(error.response?.data?.error || 'Failed to delete trade class')
@@ -109,29 +147,20 @@ function TradeClasses() {
         <table className="min-w-full divide-y divide-gray-200">
           <thead className="bg-gray-50">
             <tr>
-              <th className="px-6 py-3 text-left text-xs font-medium uppercase text-gray-500">Name</th>
-              <th className="px-6 py-3 text-left text-xs font-medium uppercase text-gray-500">Code</th>
-              <th className="px-6 py-3 text-left text-xs font-medium uppercase text-gray-500">Description</th>
-              <th className="px-6 py-3 text-left text-xs font-medium uppercase text-gray-500">Status</th>
               <th className="px-6 py-3 text-left text-xs font-medium uppercase text-gray-500">Actions</th>
+              <th onClick={() => requestSort('code')} className="px-6 py-3 text-left text-xs font-medium uppercase text-gray-500 cursor-pointer">Code{sortIndicator('code')}</th>
+              <th onClick={() => requestSort('description')} className="px-6 py-3 text-left text-xs font-medium uppercase text-gray-500 cursor-pointer">Description{sortIndicator('description')}</th>
+              <th onClick={() => requestSort('is_active')} className="px-6 py-3 text-left text-xs font-medium uppercase text-gray-500 cursor-pointer">Status{sortIndicator('is_active')}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-200 bg-white">
-            {rows.length === 0 && (
+            {sortedRows.length === 0 && (
               <tr>
-                <td className="px-6 py-8 text-center text-sm text-gray-500" colSpan="5">No trade classes found.</td>
+                <td className="px-6 py-8 text-center text-sm text-gray-500" colSpan="4">No trade classes found.</td>
               </tr>
             )}
-            {rows.map((row) => (
+            {sortedRows.map((row) => (
               <tr key={row.trade_class_id}>
-                <td className="px-6 py-4 text-sm text-gray-900">{row.trade_class_name}</td>
-                <td className="px-6 py-4 text-sm text-gray-700">{row.code}</td>
-                <td className="px-6 py-4 text-sm text-gray-700">{row.description || '-'}</td>
-                <td className="px-6 py-4 text-sm">
-                  <span className={`status-badge ${row.is_active ? 'status-approved' : 'status-draft'}`}>
-                    {row.is_active ? 'Active' : 'Inactive'}
-                  </span>
-                </td>
                 <td className="px-6 py-4 text-sm">
                   <div className="flex items-center gap-2">
                     <button onClick={() => openEdit(row)} className="text-gray-600 hover:text-gray-900">
@@ -141,6 +170,13 @@ function TradeClasses() {
                       <TrashIcon className="h-5 w-5" />
                     </button>
                   </div>
+                </td>
+                <td className="px-6 py-4 text-sm text-gray-700">{row.code}</td>
+                <td className="px-6 py-4 text-sm text-gray-700">{row.description || '-'}</td>
+                <td className="px-6 py-4 text-sm">
+                  <span className={`status-badge ${row.is_active ? 'status-approved' : 'status-draft'}`}>
+                    {row.is_active ? 'Active' : 'Inactive'}
+                  </span>
                 </td>
               </tr>
             ))}

@@ -1,29 +1,38 @@
 blml model TimesheetBusinessLogic {
   
   context TimeCalculation {
-    
-    formula CalculateHoursWorked {
-      expression = (endTime - startTime) - breakDuration;
-      unit = "hours";
-    }
-    
-    formula CalculateOvertimeHours {
-      expression = max(0, regularHours - standardWorkHours);
-      unit = "hours";
-    }
-    
-    formula CalculateRegularHours {
-      expression = min(hoursWorked, standardWorkHours);
-      unit = "hours";
-    }
-    
-    formula CalculateTotalPay {
-      expression = (regularHours * hourlyRate) + (overtimeHours * overtimeRate);
+
+    formula ResolveEffectiveHourlyRate {
+      expression = if employeeType == "Contractor" then resolveTradeRate(companyId, tradeClassId, payClassId, weekStartDate) else hourlyRate;
       unit = "currency";
     }
     
-    formula CalculateWeeklyTotal {
-      expression = sum(entry.hoursWorked for entry in weeklyEntries);
+    formula CalculateLineTotalHours {
+      // Sum daily hours for a single TimesheetLine
+      expression = mondayHours + tuesdayHours + wednesdayHours + thursdayHours + fridayHours + saturdayHours + sundayHours;
+      unit = "hours";
+    }
+    
+    formula CalculateTimesheetTotalHours {
+      // Sum totalHours across all lines in a Timesheet
+      expression = sum(line.totalHours for line in timesheet.lines);
+      unit = "hours";
+    }
+
+    formula CalculateLinePay {
+      // Pay for one line = totalHours * resolved rate for payClass
+      expression = line.totalHours * resolveTradeRate(companyId, tradeClassId, line.payClassId, weekStartDate);
+      unit = "currency";
+    }
+    
+    formula CalculateTimesheetTotalPay {
+      expression = sum(CalculateLinePay(line) for line in timesheet.lines);
+      unit = "currency";
+    }
+    
+    formula CalculateDayTotal {
+      // Sum hours for a specific day across all lines in a timesheet
+      expression = sum(line[dayField] for line in timesheet.lines);
       unit = "hours";
     }
     
@@ -52,21 +61,80 @@ blml model TimesheetBusinessLogic {
         }
       }
     }
+
+    rule ValidateEmployeeTradeClassAssignment {
+      if tradeClassId != null and not isTradeClassActive(tradeClassId) then {
+        {
+          set errorMessage = "Selected trade class is not active";
+          set isValid = false;
+        }
+      }
+    }
+
+    rule ValidateContractorInheritedRate {
+      if employeeType == "Contractor" and tradeClassId == null then {
+        {
+          set errorMessage = "Contractors must have a trade class to inherit rate";
+          set isValid = false;
+        }
+      } else if employeeType == "Contractor" and hourlyRate != null and hourlyRate > 0 then {
+        {
+          set warningMessage = "Contractor direct hourly rate is ignored; inherited trade rate will be used";
+          set isValid = true;
+        }
+      }
+    }
     
-    rule ValidateTimeEntry {
-      if startTime >= endTime then {
+    rule ValidateWeekStartDate {
+      if dayOfWeek(weekStartDate) != "Monday" then {
         {
-          set errorMessage = "Start time must be before end time";
+          set errorMessage = "Week start date must be a Monday";
           set isValid = false;
         }
-      } else if hoursWorked > 24 then {
+      } else if weekStartDate > currentDate then {
         {
-          set errorMessage = "Hours worked cannot exceed 24";
+          set errorMessage = "Cannot create timesheet for a future week";
           set isValid = false;
         }
-      } else if workDate > currentDate then {
+      } else {
         {
-          set errorMessage = "Cannot enter time for future dates";
+          set isValid = true;
+        }
+      }
+    }
+
+    rule ValidateTimesheetLine {
+      if workOrderNumber == null or trim(workOrderNumber) == "" then {
+        {
+          set errorMessage = "Work Order Number is required";
+          set isValid = false;
+        }
+      } else if payClassId == null then {
+        {
+          set errorMessage = "Pay Class is required";
+          set isValid = false;
+        }
+      } else if mondayHours < 0 or tuesdayHours < 0 or wednesdayHours < 0 or thursdayHours < 0 or fridayHours < 0 or saturdayHours < 0 or sundayHours < 0 then {
+        {
+          set errorMessage = "Hours cannot be negative";
+          set isValid = false;
+        }
+      } else if mondayHours > 24 or tuesdayHours > 24 or wednesdayHours > 24 or thursdayHours > 24 or fridayHours > 24 or saturdayHours > 24 or sundayHours > 24 then {
+        {
+          set errorMessage = "Daily hours per line cannot exceed 24";
+          set isValid = false;
+        }
+      } else {
+        {
+          set isValid = true;
+        }
+      }
+    }
+
+    rule ValidateTimesheetHasLines {
+      if length(timesheet.lines) == 0 then {
+        {
+          set errorMessage = "Timesheet must have at least one line entry";
           set isValid = false;
         }
       } else {
@@ -76,15 +144,14 @@ blml model TimesheetBusinessLogic {
       }
     }
     
-    rule ValidateWeeklyHours {
-      if weeklyTotal > maximumWeeklyHours then {
-        {
-          set errorMessage = "Weekly hours exceed maximum allowed";
-          set isCompliant = false;
-        }
-      } else {
-        {
-          set isCompliant = true;
+    rule ValidateWeeklyHoursPerDay {
+      // Across ALL lines in the timesheet, total for each day must not exceed 24
+      for each day in ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] {
+        if sum(line[day + "Hours"] for line in timesheet.lines) > 24 then {
+          {
+            set errorMessage = "Total hours for " + day + " across all lines cannot exceed 24";
+            set isValid = false;
+          }
         }
       }
     }
@@ -107,10 +174,10 @@ blml model TimesheetBusinessLogic {
       }
     }
     
-    rule ValidateDuplicateEntry {
-      if existsDuplicateEntry(employeeId, workDate, projectId) then {
+    rule ValidateDuplicateTimesheet {
+      if existsTimesheet(employeeId, projectId, weekStartDate) then {
         {
-          set errorMessage = "Duplicate time entry exists for this date and project";
+          set errorMessage = "A timesheet already exists for this contractor, project, and week";
           set isValid = false;
         }
       } else {
@@ -120,8 +187,8 @@ blml model TimesheetBusinessLogic {
       }
     }
     
-    constraint NoFutureTimeEntries {
-      enforce workDate <= currentDate;
+    constraint NoFutureWeekStart {
+      enforce weekStartDate <= currentDate;
       severity = "error";
     }
     
@@ -131,41 +198,42 @@ blml model TimesheetBusinessLogic {
       message = "Contractors must be assigned to a company";
     }
     
-    constraint MaximumDailyHours {
-      enforce hoursWorked <= 24;
+    constraint MaximumDailyHoursPerLine {
+      enforce mondayHours <= 24 AND tuesdayHours <= 24 AND wednesdayHours <= 24 AND thursdayHours <= 24 AND fridayHours <= 24 AND saturdayHours <= 24 AND sundayHours <= 24;
       severity = "error";
     }
-    
-    constraint MinimumBreakTime {
-      enforce if hoursWorked > 6 then breakDuration >= 0.5;
-      severity = "warning";
+
+    constraint WorkOrderRequired {
+      enforce workOrderNumber IS NOT NULL AND trim(workOrderNumber) != "";
+      severity = "error";
+      message = "Each timesheet line must have a Work Order Number";
     }
   }
   
   context ApprovalWorkflow {
     
-    rule AutoApproveLowRiskEntries {
-      if hoursWorked <= 8 and isProjectAssignmentValid and employeeHasGoodStanding then {
+    rule AutoApproveLowRiskTimesheets {
+      if timesheetTotalHours <= 40 and isProjectAssignmentValid and employeeHasGoodStanding then {
         {
           set autoApproved = true;
           set status = "Approved";
-          do notifyEmployee("Timesheet entry auto-approved");
+          do notifySubmitter("Timesheet auto-approved");
         }
       }
     }
     
     rule RequireManagerApproval {
-      if hoursWorked > 8 or isHighValueProject or isOvertimeEntry then {
+      if timesheetTotalHours > 40 or isHighValueProject then {
         {
           set requiresManagerApproval = true;
           set status = "Submitted";
-          do notifyManager("Timesheet entry requires approval");
+          do notifyApprover("Timesheet requires approval");
         }
       }
     }
     
     rule CheckApprovalAuthority {
-      if approverRole != "Manager" and approverRole != "Admin" then {
+      if approverRole != "Timesheet Approver" and approverRole != "Admin" then {
         {
           set hasApprovalAuthority = false;
           set errorMessage = "Insufficient approval authority";
@@ -183,21 +251,21 @@ blml model TimesheetBusinessLogic {
     }
     
     decisionTable ApprovalDecision {
-      inputs = { hoursWorked, projectValue, employeeHistory };
+      inputs = { timesheetTotalHours, projectValue, employeeHistory };
       outputs = { approvalRequired, approverLevel };
       
       row {
-        when hoursWorked <= 8 and projectValue <= 10000 and employeeHistory == "good";
+        when timesheetTotalHours <= 40 and projectValue <= 10000 and employeeHistory == "good";
         emit "AutoApprove";
       }
       
       row {
-        when hoursWorked > 8 and hoursWorked <= 12 and projectValue <= 50000;
+        when timesheetTotalHours > 40 and timesheetTotalHours <= 60 and projectValue <= 50000;
         emit "ManagerApproval";
       }
       
       row {
-        when hoursWorked > 12 or projectValue > 50000;
+        when timesheetTotalHours > 60 or projectValue > 50000;
         emit "SeniorApproval";
       }
     }
@@ -266,15 +334,34 @@ blml model TimesheetBusinessLogic {
 
   context TradeRateManagement {
 
+    // PayClass-to-Company scope is many-to-many via PayClassCompany junction.
+    // A single PayClass record (e.g. "Regular Wage") may apply to one or more companies.
+    // Rate resolution for a contractor joins pay_class_companies to validate company access.
+    rule PayClassCompanyScope {
+      enforce payClass.companies.length >= 1;
+      severity = "error";
+      message = "A pay class must be associated with at least one company";
+    }
+
     formula CalculateTradeRateCost {
       expression = hoursWorked * rateCost;
       unit = "currency";
     }
 
     rule ValidateTradeRateDefinition {
-      if tradeClassId == null or payClassId == null then {
+      if tradeRateName == null or trim(tradeRateName) == "" then {
+        {
+          set errorMessage = "Trade rate name is required and must be system-generated";
+          set isValid = false;
+        }
+      } else if tradeClassId == null or payClassId == null then {
         {
           set errorMessage = "Trade Class and Pay Class are required for trade rate";
+          set isValid = false;
+        }
+      } else if payCode == null or trim(payCode) == "" then {
+        {
+          set errorMessage = "Pay Code is required for contractor accounting integration";
           set isValid = false;
         }
       } else if rateCost <= 0 then {
@@ -297,6 +384,25 @@ blml model TimesheetBusinessLogic {
       } else {
         {
           set isApplicable = false;
+        }
+      }
+    }
+
+    function ResolveInheritedContractorRate(companyId, tradeClassId, payClassId, workDate) {
+      {
+        set matchedRates = getActiveTradeRates(companyId, tradeClassId, payClassId, workDate);
+        if length(matchedRates) == 0 then {
+          return {
+            isValid: false,
+            error: "No active trade rate found for contractor context"
+          };
+        } else {
+          set selectedRate = first(orderBy(matchedRates, "effectiveDate desc"));
+          return {
+            isValid: true,
+            rateCost: selectedRate.rateCost,
+            source: "TradeRate"
+          };
         }
       }
     }
@@ -342,9 +448,11 @@ blml model TimesheetBusinessLogic {
     function GetContractorsByCompany(companyId) {
       {
         set contractors = getEmployeesByType("Contractor");
+        set company = getCompany(companyId);
         set companyContractors = filter(contractors, function(emp) { return emp.companyId == companyId; });
         return {
           companyId: companyId,
+          reportingDepartment: company.reportingDepartment,
           contractorCount: length(companyContractors),
           contractors: companyContractors,
           totalHourlyCost: sum(emp.hourlyRate for emp in companyContractors)
@@ -374,14 +482,16 @@ blml model TimesheetBusinessLogic {
     
     function GenerateTimesheetReport(employeeId, startDate, endDate) {
       {
-        set employeeEntries = getTimesheetEntries(employeeId, startDate, endDate);
-        set totalHours = sum(entry.hoursWorked for entry in employeeEntries);
-        set totalPay = calculateTotalPay(employeeEntries);
-        set projectBreakdown = groupByProject(employeeEntries);
+        set timesheets = getTimesheets(employeeId, startDate, endDate);
+        set totalHours = sum(ts.totalHours for ts in timesheets);
+        set totalPay = sum(CalculateTimesheetTotalPay(ts) for ts in timesheets);
+        set projectBreakdown = groupByProject(timesheets);
+        set workOrderBreakdown = groupByWorkOrder(flatten(ts.lines for ts in timesheets));
         return {
           totalHours: totalHours,
           totalPay: totalPay,
           projectBreakdown: projectBreakdown,
+          workOrderBreakdown: workOrderBreakdown,
           period: startDate + " to " + endDate
         };
       }
@@ -389,17 +499,20 @@ blml model TimesheetBusinessLogic {
     
     function GenerateProjectReport(projectId, startDate, endDate) {
       {
-        set projectEntries = getProjectEntries(projectId, startDate, endDate);
-        set totalHours = sum(entry.hoursWorked for entry in projectEntries);
-        set totalCost = sum(entry.hoursWorked * entry.hourlyRate for entry in projectEntries);
-        set employeeBreakdown = groupByEmployee(projectEntries);
-        set utilizationRate = calculateUtilizationRate(projectEntries);
+        set timesheets = getProjectTimesheets(projectId, startDate, endDate);
+        set allLines = flatten(ts.lines for ts in timesheets);
+        set totalHours = sum(line.totalHours for line in allLines);
+        set totalCost = sum(CalculateLinePay(line) for line in allLines);
+        set employeeBreakdown = groupByEmployee(timesheets);
+        set workOrderBreakdown = groupByWorkOrder(allLines);
+        set utilizationRate = calculateUtilizationRate(allLines);
         return {
           projectId: projectId,
           totalHours: totalHours,
           totalCost: totalCost,
           utilizationRate: utilizationRate,
           employeeBreakdown: employeeBreakdown,
+          workOrderBreakdown: workOrderBreakdown,
           period: startDate + " to " + endDate
         };
       }
@@ -409,37 +522,37 @@ blml model TimesheetBusinessLogic {
   context NotificationSystem {
     
     rule SendTimesheetReminders {
-      if today == timesheetDueDate and hasPendingEntries(employeeId) then {
+      if today == timesheetDueDate and hasPendingTimesheets(employeeId) then {
         {
-          do sendEmail(employee.email, "Timesheet Due", "Please submit your timesheet by end of day");
-          do createNotification(employeeId, "Timesheet submission reminder");
+          do sendEmail(employee.email, "Timesheet Due", "Please submit your weekly timesheet by end of day");
+          do createNotification(employeeId, "Weekly timesheet submission reminder");
         }
       }
     }
     
-    rule NotifyManagerOfPendingApprovals {
-      if hasPendingApprovals(managerId) then {
+    rule NotifyApproverOfPendingApprovals {
+      if hasPendingApprovals(approverId) then {
         {
-          do sendEmail(manager.email, "Pending Timesheet Approvals", "You have timesheet entries awaiting approval");
-          do createNotification(managerId, "Pending approvals require attention");
+          do sendEmail(approver.email, "Pending Timesheet Approvals", "You have timesheets awaiting approval");
+          do createNotification(approverId, "Pending timesheet approvals require attention");
         }
       }
     }
     
-    rule NotifyEmployeeOfApproval {
-      if entry.status changed to "Approved" then {
+    rule NotifySubmitterOfApproval {
+      if timesheet.status changed to "Approved" then {
         {
-          do sendEmail(employee.email, "Timesheet Approved", "Your timesheet entry has been approved");
-          do createNotification(employeeId, "Timesheet entry approved");
+          do sendEmail(employee.email, "Timesheet Approved", "Your weekly timesheet for " + timesheet.weekStartDate + " has been approved");
+          do createNotification(employeeId, "Weekly timesheet approved");
         }
       }
     }
     
-    rule NotifyEmployeeOfRejection {
-      if entry.status changed to "Rejected" then {
+    rule NotifySubmitterOfRejection {
+      if timesheet.status changed to "Rejected" then {
         {
-          do sendEmail(employee.email, "Timesheet Rejected", "Your timesheet entry was rejected: " + rejectionReason);
-          do createNotification(employeeId, "Timesheet entry rejected");
+          do sendEmail(employee.email, "Timesheet Rejected", "Your weekly timesheet for " + timesheet.weekStartDate + " was rejected: " + rejectionReason);
+          do createNotification(employeeId, "Weekly timesheet rejected");
         }
       }
     }
@@ -447,16 +560,32 @@ blml model TimesheetBusinessLogic {
   
   context AuditCompliance {
     
-    rule LogTimeEntryChanges {
-      if timesheetEntry.modified then {
+    rule LogTimesheetChanges {
+      if timesheet.modified then {
         {
           do createAuditLog({
-            entityType: "TimesheetEntry",
-            entityId: entry.entryId,
+            entityType: "Timesheet",
+            entityId: timesheet.timesheetId,
             action: "UPDATE",
             userId: currentUser.id,
             timestamp: currentTimestamp,
-            changes: detectChanges(entry)
+            changes: detectChanges(timesheet)
+          });
+        }
+      }
+    }
+
+    rule LogTimesheetLineChanges {
+      if timesheetLine.modified then {
+        {
+          do createAuditLog({
+            entityType: "TimesheetLine",
+            entityId: timesheetLine.lineId,
+            parentId: timesheetLine.timesheetId,
+            action: "UPDATE",
+            userId: currentUser.id,
+            timestamp: currentTimestamp,
+            changes: detectChanges(timesheetLine)
           });
         }
       }
@@ -477,21 +606,23 @@ blml model TimesheetBusinessLogic {
     }
     
     constraint AuditTrailRequired {
-      enforce allTimeEntryChangesLogged == true;
+      enforce allTimesheetChangesLogged == true;
       severity = "error";
     }
     
     constraint DataRetentionPolicy {
-      enforce timesheetEntryAge <= retentionPeriod;
+      enforce timesheetAge <= retentionPeriod;
       severity = "warning";
     }
     
     policy TimesheetCompliancePolicy {
-      intent = "Ensure all timesheet entries meet regulatory and organizational requirements";
-      scope = "All timesheet operations";
+      intent = "Ensure all weekly timesheets meet regulatory and organizational requirements";
+      scope = "All timesheet and timesheet line operations";
       
-      use rule ValidateTimeEntry;
-      use rule ValidateWeeklyHours;
+      use rule ValidateWeekStartDate;
+      use rule ValidateTimesheetLine;
+      use rule ValidateTimesheetHasLines;
+      use rule ValidateWeeklyHoursPerDay;
       use rule ValidateProjectAssignment;
       use constraint AuditTrailRequired;
       use constraint DataRetentionPolicy;

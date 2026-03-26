@@ -2,12 +2,22 @@ const { executeQuery, sql } = require('../connection-sqlserver');
 
 class Project {
   static async findAll() {
-    const query = 'SELECT * FROM projects ORDER BY project_name';
+    const query = `
+      SELECT p.*, c.company_name
+      FROM projects p
+      LEFT JOIN companies c ON p.company_id = c.company_id
+      ORDER BY p.project_name
+    `;
     return await executeQuery(query);
   }
 
   static async findById(id) {
-    const query = 'SELECT * FROM projects WHERE project_id = @id';
+    const query = `
+      SELECT p.*, c.company_name
+      FROM projects p
+      LEFT JOIN companies c ON p.company_id = c.company_id
+      WHERE p.project_id = @id
+    `;
     const result = await executeQuery(query, [
       { name: 'id', value: id, type: sql.UniqueIdentifier }
     ]);
@@ -26,6 +36,7 @@ class Project {
     const {
       project_name,
       project_code,
+      company_id,
       description,
       start_date,
       end_date,
@@ -34,34 +45,42 @@ class Project {
     } = projectData;
 
     const query = `
-      INSERT INTO projects (project_name, project_code, description, start_date, end_date, budget, client_name)
-      VALUES (@project_name, @project_code, @description, @start_date, @end_date, @budget, @client_name);
-      
-      SELECT * FROM projects WHERE project_id = SCOPE_IDENTITY();
+      INSERT INTO projects (project_name, project_code, company_id, description, start_date, end_date, budget, client_name)
+      OUTPUT INSERTED.project_id
+      VALUES (@project_name, @project_code, @company_id, @description, @start_date, @end_date, @budget, @client_name);
     `;
 
     const params = [
       { name: 'project_name', value: project_name },
       { name: 'project_code', value: project_code },
-      { name: 'description', value: description },
+      { name: 'company_id', value: company_id || null, type: sql.UniqueIdentifier },
+      { name: 'description', value: description || null },
       { name: 'start_date', value: start_date, type: sql.Date },
-      { name: 'end_date', value: end_date, type: sql.Date },
-      { name: 'budget', value: budget, type: sql.Decimal(15, 2) },
-      { name: 'client_name', value: client_name }
+      { name: 'end_date', value: end_date || null, type: sql.Date },
+      { name: 'budget', value: budget || null, type: sql.Decimal(15, 2) },
+      { name: 'client_name', value: client_name || null }
     ];
 
-    const result = await executeQuery(query, params);
-    return result[0];
+    const inserted = await executeQuery(query, params);
+    return this.findById(inserted[0].project_id);
   }
 
   static async update(id, projectData) {
     const fields = [];
     const params = [];
 
+    const fieldTypes = {
+      company_id: sql.UniqueIdentifier,
+      start_date: sql.Date,
+      end_date: sql.Date,
+      budget: sql.Decimal(15, 2),
+      is_active: sql.Bit
+    };
+
     Object.entries(projectData).forEach(([key, value]) => {
       if (value !== undefined) {
         fields.push(`${key} = @${key}`);
-        params.push({ name: key, value: value });
+        params.push({ name: key, value: value, type: fieldTypes[key] });
       }
     });
 
@@ -74,7 +93,10 @@ class Project {
       SET ${fields.join(', ')}, updated_at = GETDATE()
       WHERE project_id = @id;
       
-      SELECT * FROM projects WHERE project_id = @id;
+      SELECT p.*, c.company_name
+      FROM projects p
+      LEFT JOIN companies c ON p.company_id = c.company_id
+      WHERE p.project_id = @id;
     `;
 
     const result = await executeQuery(query, params);
@@ -90,7 +112,13 @@ class Project {
   }
 
   static async getActiveProjects() {
-    const query = 'SELECT * FROM projects WHERE is_active = 1 ORDER BY project_name';
+    const query = `
+      SELECT p.*, c.company_name
+      FROM projects p
+      LEFT JOIN companies c ON p.company_id = c.company_id
+      WHERE p.is_active = 1
+      ORDER BY p.project_name
+    `;
     return await executeQuery(query);
   }
 

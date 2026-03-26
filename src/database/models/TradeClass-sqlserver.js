@@ -93,26 +93,46 @@ class TradeClass {
   }
 
   static async delete(id) {
-    // Check if trade class has pay rates or assets
-    const payCheck = await executeQuery(
-      'SELECT COUNT(*) as count FROM trade_rates WHERE trade_class_id = @id',
+    const existing = await executeQuery(
+      'SELECT trade_class_id FROM trade_classes WHERE trade_class_id = @id',
       [{ name: 'id', value: id, type: sql.UniqueIdentifier }]
     );
 
-    const assetCheck = await executeQuery(
-      'SELECT COUNT(*) as count FROM trade_assets WHERE trade_class_id = @id',
-      [{ name: 'id', value: id, type: sql.UniqueIdentifier }]
-    );
-
-    if (payCheck[0].count > 0 || assetCheck[0].count > 0) {
-      throw new Error('Cannot delete trade class with associated pay rates or assets');
+    if (existing.length === 0) {
+      return { found: false, deleted: false };
     }
 
-    const query = 'DELETE FROM trade_classes WHERE trade_class_id = @id; SELECT 1 as deleted;';
+    const query = `
+      BEGIN TRY
+        BEGIN TRANSACTION;
+
+        -- Remove employee links to this trade class first
+        UPDATE employees
+        SET trade_class_id = NULL, updated_at = GETDATE()
+        WHERE trade_class_id = @id;
+
+        -- Remove dependent pay/rate mappings and asset mappings
+        DELETE FROM trade_rates WHERE trade_class_id = @id;
+        DELETE FROM trade_class_pay WHERE trade_class_id = @id;
+        DELETE FROM trade_assets WHERE trade_class_id = @id;
+
+        -- Delete the trade class
+        DELETE FROM trade_classes WHERE trade_class_id = @id;
+
+        COMMIT TRANSACTION;
+        SELECT 1 AS deleted;
+      END TRY
+      BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        THROW;
+      END CATCH
+    `;
+
     const result = await executeQuery(query, [
       { name: 'id', value: id, type: sql.UniqueIdentifier }
     ]);
-    return result.length > 0;
+
+    return { found: true, deleted: result.length > 0 };
   }
 
   static async getActiveTradeClasses() {

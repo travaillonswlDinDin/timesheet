@@ -7,9 +7,9 @@ const router = express.Router();
 // Validation middleware
 const validateAsset = [
   body('name').trim().isLength({ min: 1, max: 200 }).withMessage('Asset name is required'),
-  body('resource').trim().isLength({ min: 1, max: 200 }).withMessage('Resource is required'),
+  body('resource').optional({ values: 'falsy' }).isLength({ max: 200 }).withMessage('Resource must be less than 200 characters'),
   body('rate').isFloat({ min: 0 }).withMessage('Rate must be a positive number'),
-  body('rate_code').isIn(['HOURLY', 'DAILY', 'WEEKLY', 'MONTHLY', 'FIXED', 'PER_UNIT']).withMessage('Valid rate code is required'),
+  body('rate_code').optional({ values: 'falsy' }).isLength({ max: 50 }).withMessage('Rate code must be less than 50 characters'),
   body('company_id').isUUID().withMessage('Valid company ID is required'),
   body('description').optional().isLength({ max: 1000 }).withMessage('Description must be less than 1000 characters')
 ];

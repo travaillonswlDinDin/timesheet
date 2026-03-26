@@ -78,13 +78,13 @@ router.put('/:id', validateTradeClass, async (req, res) => {
 
 router.delete('/:id', async (req, res) => {
   try {
-    const deleted = await TradeClass.delete(req.params.id);
+    const result = await TradeClass.delete(req.params.id);
 
-    if (!deleted) {
+    if (!result.found) {
       return res.status(404).json({ error: 'Trade class not found' });
     }
 
-    res.json({ message: 'Trade class deleted successfully' });
+    res.json({ message: 'Trade class deleted successfully', deleted: true });
   } catch (error) {
     console.error('Error deleting trade class:', error);
     res.status(500).json({ error: error.message || 'Failed to delete trade class' });

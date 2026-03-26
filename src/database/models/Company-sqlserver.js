@@ -19,21 +19,24 @@ class Company {
       company_name,
       contact_email,
       contact_phone,
-      address
+      address,
+      reporting_department,
+      is_own_company
     } = companyData;
 
     const query = `
-      INSERT INTO companies (company_name, contact_email, contact_phone, address)
-      VALUES (@company_name, @contact_email, @contact_phone, @address);
-      
-      SELECT * FROM companies WHERE company_id = SCOPE_IDENTITY();
+      INSERT INTO companies (company_name, contact_email, contact_phone, address, reporting_department, is_own_company)
+      OUTPUT INSERTED.*
+      VALUES (@company_name, @contact_email, @contact_phone, @address, @reporting_department, @is_own_company);
     `;
 
     const params = [
       { name: 'company_name', value: company_name },
       { name: 'contact_email', value: contact_email },
       { name: 'contact_phone', value: contact_phone },
-      { name: 'address', value: address }
+      { name: 'address', value: address },
+      { name: 'reporting_department', value: reporting_department || null },
+      { name: 'is_own_company', value: is_own_company ? 1 : 0, type: sql.Bit }
     ];
 
     const result = await executeQuery(query, params);
@@ -44,10 +47,19 @@ class Company {
     const fields = [];
     const params = [];
 
+    const paramTypes = {
+      is_active: sql.Bit,
+      is_own_company: sql.Bit
+    };
+
     Object.entries(companyData).forEach(([key, value]) => {
       if (value !== undefined) {
         fields.push(`${key} = @${key}`);
-        params.push({ name: key, value: value });
+        params.push({
+          name: key,
+          value: (key === 'contact_phone' || key === 'address' || key === 'reporting_department') && value === '' ? null : value,
+          type: paramTypes[key]
+        });
       }
     });
 
@@ -142,7 +154,9 @@ class Company {
         c.contact_email,
         c.contact_phone,
         c.address,
+        c.reporting_department,
         c.is_active,
+        c.is_own_company,
         c.created_date,
         c.updated_at,
         COUNT(e.employee_id) as contractor_count,
@@ -153,8 +167,8 @@ class Company {
       FROM companies c
       LEFT JOIN employees e ON c.company_id = e.company_id AND e.employee_type = 'Contractor' AND e.is_active = 1
       LEFT JOIN timesheet_entries te ON e.employee_id = te.employee_id
-      GROUP BY c.company_id, c.company_name, c.contact_email, c.contact_phone, c.address, 
-               c.is_active, c.created_date, c.updated_at
+      GROUP BY c.company_id, c.company_name, c.contact_email, c.contact_phone, c.address, c.reporting_department,
+               c.is_active, c.is_own_company, c.created_date, c.updated_at
       ORDER BY c.company_name
     `;
     return await executeQuery(query);

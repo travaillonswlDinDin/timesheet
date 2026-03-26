@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useMemo, useState, useEffect } from 'react'
 import { 
   DocumentArrowDownIcon, 
   UserIcon, 
@@ -22,6 +22,27 @@ function Reports() {
     projectId: ''
   })
   const [activeReport, setActiveReport] = useState('dashboard')
+  const [employeeBreakdownSort, setEmployeeBreakdownSort] = useState({ key: 'projectName', direction: 'asc' })
+  const [payrollSort, setPayrollSort] = useState({ key: 'firstName', direction: 'asc' })
+
+  const requestEmployeeBreakdownSort = (key) => {
+    setEmployeeBreakdownSort((prev) => ({
+      key,
+      direction: prev.key === key && prev.direction === 'asc' ? 'desc' : 'asc'
+    }))
+  }
+
+  const requestPayrollSort = (key) => {
+    setPayrollSort((prev) => ({
+      key,
+      direction: prev.key === key && prev.direction === 'asc' ? 'desc' : 'asc'
+    }))
+  }
+
+  const indicator = (sortState, key) => {
+    if (sortState.key !== key) return ''
+    return sortState.direction === 'asc' ? ' ▲' : ' ▼'
+  }
 
   useEffect(() => {
     fetchReportData()
@@ -120,6 +141,59 @@ function Reports() {
     a.click()
     window.URL.revokeObjectURL(url)
   }
+
+  const getSortedProjectBreakdown = (projectBreakdown = []) => {
+    const sorted = [...projectBreakdown]
+    sorted.sort((a, b) => {
+      const key = employeeBreakdownSort.key
+      const aVal = a[key]
+      const bVal = b[key]
+
+      if (aVal == null && bVal == null) return 0
+      if (aVal == null) return 1
+      if (bVal == null) return -1
+
+      if (['hours', 'cost', 'entries'].includes(key)) {
+        const left = Number(aVal)
+        const right = Number(bVal)
+        return employeeBreakdownSort.direction === 'asc' ? left - right : right - left
+      }
+
+      const left = String(aVal).toLowerCase()
+      const right = String(bVal).toLowerCase()
+      if (left < right) return employeeBreakdownSort.direction === 'asc' ? -1 : 1
+      if (left > right) return employeeBreakdownSort.direction === 'asc' ? 1 : -1
+      return 0
+    })
+    return sorted
+  }
+
+  const sortedPayrollEmployees = useMemo(() => {
+    if (!reportData.payroll?.employees) return []
+    const sorted = [...reportData.payroll.employees]
+    sorted.sort((a, b) => {
+      const key = payrollSort.key
+      const aVal = a[key]
+      const bVal = b[key]
+
+      if (aVal == null && bVal == null) return 0
+      if (aVal == null) return 1
+      if (bVal == null) return -1
+
+      if (['regularHours', 'overtimeHours', 'regularPay', 'overtimePay', 'grossPay'].includes(key)) {
+        const left = Number(aVal)
+        const right = Number(bVal)
+        return payrollSort.direction === 'asc' ? left - right : right - left
+      }
+
+      const left = String(aVal).toLowerCase()
+      const right = String(bVal).toLowerCase()
+      if (left < right) return payrollSort.direction === 'asc' ? -1 : 1
+      if (left > right) return payrollSort.direction === 'asc' ? 1 : -1
+      return 0
+    })
+    return sorted
+  }, [reportData.payroll, payrollSort])
 
   return (
     <div>
@@ -313,14 +387,14 @@ function Reports() {
                         <table className="min-w-full divide-y divide-gray-200">
                           <thead className="bg-gray-50">
                             <tr>
-                              <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Project</th>
-                              <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Hours</th>
-                              <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Cost</th>
-                              <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Entries</th>
+                              <th onClick={() => requestEmployeeBreakdownSort('projectName')} className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase cursor-pointer">Project{indicator(employeeBreakdownSort, 'projectName')}</th>
+                              <th onClick={() => requestEmployeeBreakdownSort('hours')} className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase cursor-pointer">Hours{indicator(employeeBreakdownSort, 'hours')}</th>
+                              <th onClick={() => requestEmployeeBreakdownSort('cost')} className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase cursor-pointer">Cost{indicator(employeeBreakdownSort, 'cost')}</th>
+                              <th onClick={() => requestEmployeeBreakdownSort('entries')} className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase cursor-pointer">Entries{indicator(employeeBreakdownSort, 'entries')}</th>
                             </tr>
                           </thead>
                           <tbody className="bg-white divide-y divide-gray-200">
-                            {report.projectBreakdown.map((project, index) => (
+                            {getSortedProjectBreakdown(report.projectBreakdown).map((project, index) => (
                               <tr key={index}>
                                 <td className="px-4 py-2 text-sm text-gray-900">{project.projectName}</td>
                                 <td className="px-4 py-2 text-sm text-gray-900">{project.hours.toFixed(1)}</td>
@@ -366,16 +440,16 @@ function Reports() {
                   <table className="min-w-full divide-y divide-gray-200">
                     <thead className="bg-gray-50">
                       <tr>
-                        <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Employee</th>
-                        <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Regular Hours</th>
-                        <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Overtime Hours</th>
-                        <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Regular Pay</th>
-                        <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Overtime Pay</th>
-                        <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Gross Pay</th>
+                        <th onClick={() => requestPayrollSort('firstName')} className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase cursor-pointer">Employee{indicator(payrollSort, 'firstName')}</th>
+                        <th onClick={() => requestPayrollSort('regularHours')} className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase cursor-pointer">Regular Hours{indicator(payrollSort, 'regularHours')}</th>
+                        <th onClick={() => requestPayrollSort('overtimeHours')} className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase cursor-pointer">Overtime Hours{indicator(payrollSort, 'overtimeHours')}</th>
+                        <th onClick={() => requestPayrollSort('regularPay')} className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase cursor-pointer">Regular Pay{indicator(payrollSort, 'regularPay')}</th>
+                        <th onClick={() => requestPayrollSort('overtimePay')} className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase cursor-pointer">Overtime Pay{indicator(payrollSort, 'overtimePay')}</th>
+                        <th onClick={() => requestPayrollSort('grossPay')} className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase cursor-pointer">Gross Pay{indicator(payrollSort, 'grossPay')}</th>
                       </tr>
                     </thead>
                     <tbody className="bg-white divide-y divide-gray-200">
-                      {reportData.payroll.employees.map((emp, index) => (
+                      {sortedPayrollEmployees.map((emp, index) => (
                         <tr key={index}>
                           <td className="px-4 py-2 text-sm text-gray-900">
                             {emp.firstName} {emp.lastName}

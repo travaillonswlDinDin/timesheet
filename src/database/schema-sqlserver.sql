@@ -14,15 +14,22 @@ CREATE TABLE employees (
     last_name NVARCHAR(100) NOT NULL,
     email NVARCHAR(255) NOT NULL UNIQUE,
     employee_number NVARCHAR(50) NOT NULL UNIQUE,
+    employee_type NVARCHAR(20) NOT NULL DEFAULT 'FullTime',
+    role NVARCHAR(50) NOT NULL DEFAULT 'Developer',
     hire_date DATE NOT NULL,
     is_active BIT DEFAULT 1,
     hourly_rate DECIMAL(10,2) NOT NULL,
     department NVARCHAR(100),
+    company_id UNIQUEIDENTIFIER,
+    trade_class_id UNIQUEIDENTIFIER,
+    can_enter_contractor_timesheets BIT NOT NULL DEFAULT 0,
+    can_approve_timesheets BIT NOT NULL DEFAULT 0,
     manager_id UNIQUEIDENTIFIER,
     created_at DATETIME DEFAULT GETDATE(),
     updated_at DATETIME DEFAULT GETDATE(),
     
-    CONSTRAINT FK_employees_manager FOREIGN KEY (manager_id) REFERENCES employees(employee_id)
+    CONSTRAINT FK_employees_manager FOREIGN KEY (manager_id) REFERENCES employees(employee_id),
+    CONSTRAINT CK_employees_employee_type CHECK (employee_type IN ('FullTime', 'PartTime', 'Contractor', 'Intern'))
 );
 
 -- Project Management Context
@@ -59,6 +66,7 @@ CREATE TABLE project_assignments (
 CREATE TABLE timesheet_entries (
     entry_id UNIQUEIDENTIFIER DEFAULT NEWID() PRIMARY KEY,
     employee_id UNIQUEIDENTIFIER NOT NULL,
+    entered_by_employee_id UNIQUEIDENTIFIER,
     project_id UNIQUEIDENTIFIER NOT NULL,
     work_date DATE NOT NULL,
     start_time TIME NOT NULL,
@@ -75,6 +83,7 @@ CREATE TABLE timesheet_entries (
     updated_at DATETIME DEFAULT GETDATE(),
     
     CONSTRAINT FK_timesheet_entries_employee FOREIGN KEY (employee_id) REFERENCES employees(employee_id) ON DELETE CASCADE,
+    CONSTRAINT FK_timesheet_entries_entered_by_employee FOREIGN KEY (entered_by_employee_id) REFERENCES employees(employee_id),
     CONSTRAINT FK_timesheet_entries_project FOREIGN KEY (project_id) REFERENCES projects(project_id) ON DELETE CASCADE,
     CONSTRAINT FK_timesheet_entries_approver FOREIGN KEY (approved_by) REFERENCES employees(employee_id),
     CONSTRAINT CK_timesheet_entries_valid_time CHECK (start_time < end_time),
@@ -87,6 +96,7 @@ CREATE TABLE timesheet_entries (
 
 -- Indexes for performance
 CREATE INDEX IX_timesheet_entries_employee ON timesheet_entries(employee_id);
+CREATE INDEX IX_timesheet_entries_entered_by_employee ON timesheet_entries(entered_by_employee_id);
 CREATE INDEX IX_timesheet_entries_project ON timesheet_entries(project_id);
 CREATE INDEX IX_timesheet_entries_date ON timesheet_entries(work_date);
 CREATE INDEX IX_timesheet_entries_status ON timesheet_entries(status);
@@ -156,14 +166,19 @@ SELECT
     e.last_name,
     e.email,
     e.employee_number,
+    e.employee_type,
+    e.role,
     e.department,
     e.hourly_rate,
+    e.company_id,
+    e.can_enter_contractor_timesheets,
+    e.can_approve_timesheets,
     COUNT(te.entry_id) as total_entries,
     ISNULL(SUM(te.hours_worked), 0) as total_hours,
     e.is_active
 FROM employees e
 LEFT JOIN timesheet_entries te ON e.employee_id = te.employee_id
-GROUP BY e.employee_id, e.first_name, e.last_name, e.email, e.employee_number, e.department, e.hourly_rate, e.is_active;
+GROUP BY e.employee_id, e.first_name, e.last_name, e.email, e.employee_number, e.employee_type, e.role, e.department, e.hourly_rate, e.company_id, e.can_enter_contractor_timesheets, e.can_approve_timesheets, e.is_active;
 GO
 
 CREATE VIEW project_summary AS

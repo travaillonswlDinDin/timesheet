@@ -3,6 +3,18 @@ import { PlusIcon, BuildingOfficeIcon, PencilIcon, TrashIcon, UserGroupIcon, Cur
 import { toast } from 'react-hot-toast';
 import { companyApi } from '../services/api';
 
+const COMPANY_COLORS = [
+  'bg-emerald-500', 'bg-blue-500', 'bg-amber-500', 'bg-rose-500',
+  'bg-violet-500', 'bg-cyan-500', 'bg-orange-500', 'bg-teal-500',
+  'bg-pink-500', 'bg-indigo-500'
+]
+function getCompanyColor(name) {
+  if (!name || name === 'ANC') return null
+  let hash = 0
+  for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash)
+  return COMPANY_COLORS[Math.abs(hash) % COMPANY_COLORS.length]
+}
+
 function Companies() {
   const [companies, setCompanies] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -13,7 +25,9 @@ function Companies() {
     contact_email: '',
     contact_phone: '',
     address: '',
-    is_active: true
+    reporting_department: '',
+    is_active: true,
+    is_own_company: false
   });
 
   useEffect(() => {
@@ -50,7 +64,9 @@ function Companies() {
         contact_email: '',
         contact_phone: '',
         address: '',
-        is_active: true
+        reporting_department: '',
+        is_active: true,
+        is_own_company: false
       });
       fetchCompanies();
     } catch (error) {
@@ -66,7 +82,9 @@ function Companies() {
       contact_email: company.contact_email,
       contact_phone: company.contact_phone,
       address: company.address,
-      is_active: company.is_active
+      reporting_department: company.reporting_department || '',
+      is_active: company.is_active,
+      is_own_company: !!company.is_own_company
     });
     setShowModal(true);
   };
@@ -128,8 +146,11 @@ function Companies() {
               <div className="px-4 py-4 sm:px-6">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center">
-                    <div className="flex-shrink-0">
+                    <div className="flex-shrink-0 relative">
                       <BuildingOfficeIcon className="h-8 w-8 text-gray-400" aria-hidden="true" />
+                      {getCompanyColor(company.company_name) && (
+                        <span className={`absolute -top-1 -right-1 h-3 w-3 rounded-full ring-2 ring-white ${getCompanyColor(company.company_name)}`} />
+                      )}
                     </div>
                     <div className="ml-4">
                       <div className="flex items-center">
@@ -139,11 +160,21 @@ function Companies() {
                         }`}>
                           {company.is_active ? 'Active' : 'Inactive'}
                         </span>
+                        {company.is_own_company ? (
+                          <span className="ml-2 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-100 text-indigo-800">
+                            Own Company
+                          </span>
+                        ) : (
+                          <span className="ml-2 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800">
+                            Contractor
+                          </span>
+                        )}
                       </div>
                       <div className="mt-1 text-sm text-gray-500">
                         <p>{company.contact_email}</p>
                         {company.contact_phone && <p>{company.contact_phone}</p>}
                         {company.address && <p>{company.address}</p>}
+                        {company.reporting_department && <p>ANC Reporting Department: {company.reporting_department}</p>}
                       </div>
                       <div className="mt-2 flex items-center space-x-4 text-sm text-gray-500">
                         <div className="flex items-center">
@@ -271,6 +302,33 @@ function Companies() {
                         className="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500 sm:text-sm"
                       />
                     </div>
+                    <div>
+                      <label htmlFor="reporting_department" className="block text-sm font-medium text-gray-700">
+                        ANC Reporting Department
+                      </label>
+                      <input
+                        type="text"
+                        name="reporting_department"
+                        id="reporting_department"
+                        value={formData.reporting_department}
+                        onChange={handleInputChange}
+                        placeholder="e.g. Payroll, Operations, Projects"
+                        className="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500 sm:text-sm"
+                      />
+                    </div>
+                    <div className="flex items-center">
+                      <input
+                        type="checkbox"
+                        name="is_own_company"
+                        id="is_own_company"
+                        checked={formData.is_own_company}
+                        onChange={handleInputChange}
+                        className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded"
+                      />
+                      <label htmlFor="is_own_company" className="ml-2 block text-sm text-gray-900">
+                        Own Company <span className="text-xs text-gray-500">(check if this is your company, uncheck for contractor companies)</span>
+                      </label>
+                    </div>
                     <div className="flex items-center">
                       <input
                         type="checkbox"
@@ -304,7 +362,9 @@ function Companies() {
                         contact_email: '',
                         contact_phone: '',
                         address: '',
-                        is_active: true
+                        reporting_department: '',
+                        is_active: true,
+                        is_own_company: false
                       });
                     }}
                   >

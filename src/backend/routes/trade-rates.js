@@ -5,8 +5,10 @@ const TradeRate = require('../../database/models/TradeRate-sqlserver');
 const router = express.Router();
 
 const validateTradeRate = [
+  body('trade_rate_name').optional().trim().isLength({ min: 1, max: 200 }).withMessage('Trade rate name must be less than 200 characters'),
   body('trade_class_id').isUUID().withMessage('Valid trade class ID is required'),
   body('pay_class_id').isUUID().withMessage('Valid pay class ID is required'),
+  body('pay_code').trim().isLength({ min: 1, max: 50 }).withMessage('Pay code is required'),
   body('rate_cost').isFloat({ min: 0.01 }).withMessage('Rate cost must be greater than 0'),
   body('effective_date').isISO8601().withMessage('Valid effective date is required'),
   body('end_date').optional({ nullable: true, checkFalsy: true }).isISO8601().withMessage('End date must be a valid date')

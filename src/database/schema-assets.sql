@@ -60,7 +60,7 @@ CREATE TABLE employees (
     CONSTRAINT FK_employees_manager FOREIGN KEY (manager_id) REFERENCES employees(employee_id),
     CONSTRAINT FK_employees_company FOREIGN KEY (company_id) REFERENCES companies(company_id),
     CONSTRAINT CK_employees_employee_type CHECK (employee_type IN ('FullTime', 'PartTime', 'Contractor', 'Intern')),
-    CONSTRAINT CK_employees_role CHECK (role IN ('Developer', 'Designer', 'Manager', 'Analyst', 'Tester', 'Administrator', 'Consultant', 'Specialist')),
+    CONSTRAINT CK_employees_role CHECK (role IN ('Timesheet Submitter', 'Timesheet Approver')),
     CONSTRAINT CK_contractor_requires_company CHECK (
         (employee_type = 'Contractor' AND company_id IS NOT NULL) OR 
         (employee_type != 'Contractor')
@@ -382,12 +382,12 @@ INSERT INTO companies (company_id, company_name, contact_email, contact_phone, a
 ('950e8400-e29b-41d4-a716-446655440003', 'Consulting Group LLC', 'admin@consultinggroup.com', '555-0103', '789 Business Blvd, Consulting Town, TX 75001');
 
 INSERT INTO assets (asset_id, name, description, resource, rate, rate_code, company_id) VALUES
-('850e8400-e29b-41d4-a716-446655440001', 'Senior Developer', 'Experienced full-stack developer', 'John Smith', 150.00, 'HOURLY', '950e8400-e29b-41d4-a716-446655440001'),
-('850e8400-e29b-41d4-a716-446655440002', 'UI/UX Designer', 'Creative designer with modern tools', 'Jane Doe', 120.00, 'HOURLY', '950e8400-e29b-41d4-a716-446655440002'),
-('850e8400-e29b-41d4-a716-446655440003', 'Project Manager', 'Certified PMP with 10+ years experience', 'Bob Johnson', 130.00, 'HOURLY', '950e8400-e29b-41d4-a716-446655440003'),
-('850e8400-e29b-41d4-a716-446655440004', 'DevOps Engineer', 'Cloud infrastructure specialist', 'Alice Brown', 140.00, 'HOURLY', '950e8400-e29b-41d4-a716-446655440001'),
-('850e8400-e29b-41d4-a716-446655440005', 'Business Analyst', 'Requirements and process analysis', 'Charlie Wilson', 110.00, 'HOURLY', '950e8400-e29b-41d4-a716-446655440002'),
-('850e8400-e29b-41d4-a716-446655440006', 'Database Consultant', 'Database design and optimization', 'Diana Martinez', 160.00, 'DAILY', '950e8400-e29b-41d4-a716-446655440003');
+('850e8400-e29b-41d4-a716-446655440001', 'Personal Truck', '2022 Ford F-150 crew cab', 'Jason Mayhew', 65.00, 'DAILY', '950e8400-e29b-41d4-a716-446655440001'),
+('850e8400-e29b-41d4-a716-446655440002', 'Crew Truck', 'Ram 3500 crew truck with toolbox', 'Insulation Crew', 85.00, 'DAILY', '950e8400-e29b-41d4-a716-446655440002'),
+('850e8400-e29b-41d4-a716-446655440003', 'Boom Lift', '60ft JLG boom lift', 'General Use', 250.00, 'DAILY', '950e8400-e29b-41d4-a716-446655440003'),
+('850e8400-e29b-41d4-a716-446655440004', 'Welder/Generator', 'Lincoln SA-200 welder generator', 'Fabrication Crew', 150.00, 'DAILY', '950e8400-e29b-41d4-a716-446655440001'),
+('850e8400-e29b-41d4-a716-446655440005', 'Scissor Lift', '32ft Skyjack scissor lift', 'Drywall Crew', 175.00, 'DAILY', '950e8400-e29b-41d4-a716-446655440002'),
+('850e8400-e29b-41d4-a716-446655440006', 'Service Van', 'Chevrolet Express cargo van', 'Mike Johnson', 55.00, 'DAILY', '950e8400-e29b-41d4-a716-446655440003');
 
 INSERT INTO employees (employee_id, first_name, last_name, email, employee_number, employee_type, role, company_id, hire_date, hourly_rate, department) VALUES
 -- Full-time employees

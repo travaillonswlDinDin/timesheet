@@ -4,6 +4,17 @@ export default {
     "./index.html",
     "./src/**/*.{js,ts,jsx,tsx}",
   ],
+  safelist: [
+    {
+      pattern: /bg-(gray|blue|orange|purple|green|red|yellow|pink|indigo|teal)-100/,
+    },
+    {
+      pattern: /text-(gray|blue|orange|purple|green|red|yellow|pink|indigo|teal)-700/,
+    },
+    {
+      pattern: /border-(gray|blue|orange|purple|green|red|yellow|pink|indigo|teal)-100/,
+    },
+  ],
   theme: {
     extend: {
       colors: {

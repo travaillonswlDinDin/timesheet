@@ -7,7 +7,8 @@ const router = express.Router();
 const validatePayClass = [
   body('pay_class_name').trim().isLength({ min: 1, max: 200 }).withMessage('Pay class name is required'),
   body('code').trim().isLength({ min: 1, max: 50 }).withMessage('Code is required'),
-  body('company_id').isUUID().withMessage('Valid company ID is required'),
+  body('company_ids').isArray({ min: 1 }).withMessage('At least one company is required'),
+  body('company_ids.*').isUUID().withMessage('Valid company IDs are required'),
   body('description').optional().isLength({ max: 1000 }).withMessage('Description must be less than 1000 characters')
 ];
 
